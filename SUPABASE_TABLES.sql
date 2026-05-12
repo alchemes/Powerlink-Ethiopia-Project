@@ -15,6 +15,17 @@ CREATE TABLE IF NOT EXISTS users (
     role VARCHAR(50) DEFAULT 'customer',
     phone VARCHAR(20),
     address TEXT,
+    bp_number VARCHAR(50),
+    city VARCHAR(100),
+    woreda VARCHAR(100),
+    kebele VARCHAR(100),
+    house_plot_number VARCHAR(100),
+    nearby_landmark VARCHAR(255),
+    map_location JSONB,
+    language_preference VARCHAR(20) DEFAULT 'english',
+    account_type VARCHAR(20) DEFAULT 'individual',
+    organization_name VARCHAR(255),
+    organization_type VARCHAR(100),
     is_active BOOLEAN DEFAULT true,
     email_verified BOOLEAN DEFAULT false,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -25,6 +36,10 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+CREATE INDEX IF NOT EXISTS idx_users_bp_number ON users(bp_number);
+CREATE INDEX IF NOT EXISTS idx_users_city ON users(city);
+CREATE INDEX IF NOT EXISTS idx_users_woreda ON users(woreda);
+CREATE INDEX IF NOT EXISTS idx_users_account_type ON users(account_type);
 CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at);
 
 -- 2. ANNOUNCEMENTS TABLE

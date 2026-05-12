@@ -1,0 +1,339 @@
+POSTMAN API TESTING GUIDE - PowerLink Ethiopia
+==============================================
+
+BASE URL: http://localhost:5000
+
+==============================================
+1. TEST SERVER CONNECTION
+==============================================
+
+Method: GET
+URL: http://localhost:5000/api/test
+
+Expected Response:
+{
+  "message": "Database connected successfully!",
+  "timestamp": "2024-01-01T12:00:00.000Z"
+}
+
+==============================================
+2. LOGIN (Customer)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/auth/login
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "email": "customer@powerlink.com",
+  "password": "Customer@123"
+}
+
+Expected Response:
+{
+  "message": "Login successful",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "...",
+    "email": "customer@powerlink.com",
+    "username": "customer",
+    "firstName": "John",
+    "lastName": "Doe",
+    "role": "customer"
+  }
+}
+
+==============================================
+3. LOGIN (Admin)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/auth/login
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "email": "admin@powerlink.com",
+  "password": "Admin@123"
+}
+
+Expected Response:
+{
+  "message": "Login successful",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "...",
+    "email": "admin@powerlink.com",
+    "username": "admin",
+    "firstName": "Admin",
+    "lastName": "User",
+    "role": "admin"
+  }
+}
+
+==============================================
+4. LOGIN (Supervisor)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/auth/login
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "email": "supervisor@powerlink.com",
+  "password": "Supervisor@123"
+}
+
+==============================================
+5. LOGIN (Technician)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/auth/login
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "email": "technician@powerlink.com",
+  "password": "Technician@123"
+}
+
+==============================================
+6. REGISTER NEW USER
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/auth/register
+
+Headers:
+Content-Type: application/json
+
+Body (raw JSON):
+{
+  "email": "newuser@test.com",
+  "username": "newuser",
+  "password": "Test@123",
+  "firstName": "New",
+  "lastName": "User",
+  "userType": "customer",
+  "phone": "+251911000005"
+}
+
+Expected Response:
+{
+  "message": "User registered successfully",
+  "user": {
+    "id": "...",
+    "email": "newuser@test.com",
+    "username": "newuser",
+    "first_name": "New",
+    "last_name": "User",
+    "role": "customer"
+  }
+}
+
+==============================================
+7. GET ALL USERS (Protected - Requires Token)
+==============================================
+
+Method: GET
+URL: http://localhost:5000/api/users
+
+Headers:
+Content-Type: application/json
+Authorization: Bearer YOUR_TOKEN_HERE
+
+(Replace YOUR_TOKEN_HERE with the token from login response)
+
+==============================================
+8. GET ALL ANNOUNCEMENTS
+==============================================
+
+Method: GET
+URL: http://localhost:5000/api/announcements
+
+Headers:
+Content-Type: application/json
+
+==============================================
+9. CREATE ANNOUNCEMENT (Protected)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/announcements
+
+Headers:
+Content-Type: application/json
+Authorization: Bearer YOUR_TOKEN_HERE
+
+Body (raw JSON):
+{
+  "title": "Power Outage Notice",
+  "content": "Scheduled maintenance on Jan 15, 2024"
+}
+
+==============================================
+10. GET ALL OUTAGES
+==============================================
+
+Method: GET
+URL: http://localhost:5000/api/outages
+
+Headers:
+Content-Type: application/json
+
+==============================================
+11. REPORT OUTAGE (Protected)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/outages
+
+Headers:
+Content-Type: application/json
+Authorization: Bearer YOUR_TOKEN_HERE
+
+Body (raw JSON):
+{
+  "location": "Bole, Addis Ababa",
+  "outageType": "complete",
+  "severity": "high",
+  "description": "Complete power outage in the area"
+}
+
+==============================================
+12. GET ALL SERVICE REQUESTS
+==============================================
+
+Method: GET
+URL: http://localhost:5000/api/service-requests
+
+Headers:
+Content-Type: application/json
+
+==============================================
+13. CREATE SERVICE REQUEST (Protected)
+==============================================
+
+Method: POST
+URL: http://localhost:5000/api/service-requests
+
+Headers:
+Content-Type: application/json
+Authorization: Bearer YOUR_TOKEN_HERE
+
+Body (raw JSON):
+{
+  "requestType": "installation",
+  "location": "Piazza, Addis Ababa",
+  "description": "New meter installation needed",
+  "priority": "medium"
+}
+
+==============================================
+COMMON ERROR RESPONSES
+==============================================
+
+Invalid Credentials (400):
+{
+  "error": "Invalid credentials"
+}
+
+Server Error (500):
+{
+  "error": "Server error during login"
+}
+
+User Already Exists (400):
+{
+  "error": "User already exists"
+}
+
+Unauthorized (401):
+{
+  "error": "Unauthorized"
+}
+
+==============================================
+POSTMAN SETUP STEPS
+==============================================
+
+1. Open Postman
+2. Create New Collection: "PowerLink Ethiopia API"
+3. Add requests as shown above
+4. For protected routes:
+   - First login to get token
+   - Copy the token from response
+   - Add to Authorization header: Bearer YOUR_TOKEN
+
+==============================================
+TESTING WORKFLOW
+==============================================
+
+Step 1: Test Server
+- Send GET request to /api/test
+- Should return database connection status
+
+Step 2: Test Login
+- Send POST to /api/auth/login with customer credentials
+- Copy the token from response
+
+Step 3: Test Protected Routes
+- Use the token in Authorization header
+- Test GET /api/users
+- Test POST /api/announcements
+
+Step 4: Test Registration
+- Send POST to /api/auth/register
+- Create a new user
+- Try logging in with new credentials
+
+==============================================
+TROUBLESHOOTING
+==============================================
+
+"Connection refused" error:
+- Make sure backend is running: npm start
+- Check backend is on port 5000
+
+"Invalid credentials" error:
+- Make sure users exist in database
+- Run CREATE_USERS.sql in Supabase first
+- Check email/password spelling
+
+"Database connection error":
+- Check backend/.env has correct DATABASE_URL
+- Verify Supabase credentials
+- Check network connectivity
+
+==============================================
+TEST CREDENTIALS
+==============================================
+
+Admin:
+Email: admin@powerlink.com
+Password: Admin@123
+
+Customer:
+Email: customer@powerlink.com
+Password: Customer@123
+
+Supervisor:
+Email: supervisor@powerlink.com
+Password: Supervisor@123
+
+Technician:
+Email: technician@powerlink.com
+Password: Technician@123
+
+==============================================

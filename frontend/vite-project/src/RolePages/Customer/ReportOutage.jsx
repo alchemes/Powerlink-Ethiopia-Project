@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { MapPin, Navigation, Map, CheckCircle } from 'lucide-react';
-import GoogleMapsOutage from '../../components/GoogleMapsOutage';
+import OpenStreetMapOutage from '../../components/OpenStreetMapOutage';
 
 const ReportOutage = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
@@ -178,11 +178,9 @@ const ReportOutage = () => {
                     </div>
 
                     <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200'} rounded-2xl p-6 border overflow-hidden`}>
-                        <GoogleMapsOutage
+                        <OpenStreetMapOutage
                             onLocationSelect={handleLocationSelect}
-                            selectedLocation={outageData.coordinates ? [outageData.coordinates.lat, outageData.coordinates.lng] : null}
                             existingOutages={existingOutages}
-                            height="500px"
                             darkMode={darkMode}
                         />
                         <div className="mt-6 flex gap-4">

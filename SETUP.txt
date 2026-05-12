@@ -1,0 +1,53 @@
+POWERLINK ETHIOPIA - SETUP INSTRUCTIONS
+
+STEP 1: CREATE TEST USERS
+========================
+1. Go to: https://app.supabase.com
+2. Select project: PowerLink Ethiopia
+3. Click: SQL Editor (left sidebar)
+4. Click: New Query
+5. Open file: CREATE_USERS.sql
+6. Copy all content
+7. Paste into SQL editor
+8. Click: Run button
+
+STEP 2: START BACKEND
+====================
+Open terminal and run:
+  cd backend
+  npm start
+
+Wait for message: "Server running on port 5000"
+
+STEP 3: START FRONTEND
+=====================
+Open new terminal and run:
+  cd frontend/vite-project
+  npm run dev
+
+Wait for message: "Local: http://localhost:5173"
+
+STEP 4: LOGIN
+=============
+1. Go to: http://localhost:5173/login
+2. Try any of these credentials:
+
+   ADMIN:
+   Email: admin@powerlink.com
+   Password: Admin@123
+
+   CUSTOMER:
+   Email: customer@powerlink.com
+   Password: Customer@123
+
+   SUPERVISOR:
+   Email: supervisor@powerlink.com
+   Password: Supervisor@123
+
+   TECHNICIAN:
+   Email: technician@powerlink.com
+   Password: Technician@123
+
+3. Click Login
+
+DONE! You should now be logged in.
