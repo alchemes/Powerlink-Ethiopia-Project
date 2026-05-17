@@ -75,7 +75,7 @@ const Sidebar = ({ setShowOutageForm, setShowMap, showOutageForm, showMap }) => 
                 </div>
             </div>
 
-            <nav className="space-y-2 flex-1 flex flex-col">
+            <nav className="space-y-3 flex-1 flex flex-col">
                 {menuItems.map((item, idx) => {
                     const isActive = item.isActive !== undefined ? item.isActive : location.pathname === item.path;
                     return (

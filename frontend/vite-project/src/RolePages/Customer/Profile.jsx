@@ -77,18 +77,18 @@ const Profile = () => {
                                     <img
                                         src={profilePhoto}
                                         alt="Profile"
-                                        className="w-24 h-24 rounded-full object-cover border-4 border-gradient-to-br from-purple-500 to-cyan-500"
+                                        className="w-8 h-8 rounded-full object-cover border border-gradient-to-br from-purple-500 to-cyan-500"
                                     />
                                 ) : (
-                                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-                                        <User size={40} className="text-white" />
+                                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
+                                        <User size={16} className="text-white" />
                                     </div>
                                 )}
                                 <button
                                     onClick={() => setShowPhotoUpload(true)}
-                                    className="absolute bottom-0 right-0 w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center hover:bg-cyan-600 transition shadow-lg opacity-0 group-hover:opacity-100"
+                                    className="absolute bottom-0 right-0 w-5 h-5 bg-cyan-500 rounded-full flex items-center justify-center hover:bg-cyan-600 transition shadow-lg opacity-0 group-hover:opacity-100"
                                 >
-                                    <Camera size={16} />
+                                    <Camera size={10} />
                                 </button>
                             </div>
                             <div>
