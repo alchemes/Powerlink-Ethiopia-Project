@@ -26,64 +26,143 @@ router.post('/register', async (req, res) => {
       organizationType
     } = req.body;
 
-    // Check if user already exists
-    const userExists = await pool.query(
-      'SELECT * FROM users WHERE email = $1',
-      [email]
-    );
+    // Use a transaction so both users and customer_profiles are created together
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
 
-    if (userExists.rows.length > 0) {
-      return res.status(400).json({ error: 'User already exists' });
-    }
+      // Check if user already exists (by email or username)
+      const username = email.split('@')[0];
+      const userExists = await client.query('SELECT * FROM public.users WHERE email = $1 OR username = $2', [email, username]);
+      if (userExists.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'User already exists' });
+      }
 
-    // Hash password
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
+      // Hash password
+      const saltRounds = 10;
+      const passwordHash = await bcrypt.hash(password, saltRounds);
 
-    // Determine role - default to 'customer' if not specified
-    const role = userType || 'customer';
+      // Determine role - default to 'customer' if not specified
+      let role = userType || 'customer';
+      // accountType may also indicate business
+      if ((accountType && accountType.toLowerCase() === 'business') || (userType && userType.toLowerCase() === 'business')) {
+        role = 'business';
+      }
 
-    // Generate username from email (part before @)
-    const username = email.split('@')[0];
+      // Construct full address from components
+      const fullAddress = [city, woreda, kebele, housePlotNumber, nearbyLandmark]
+        .filter(Boolean)
+        .join(', ');
 
-    // Construct full address from components
-    const fullAddress = [city, woreda, kebele, housePlotNumber, nearbyLandmark]
-      .filter(Boolean)
-      .join(', ');
+      // Insert into Supabase `public.users` table (schema uses different column names)
+      const insertUserText = `INSERT INTO public.users (
+        username, email, password, "phoneNumber", "languagePreference", role, "isActive"
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING "userID", username, email, role, "isActive"`;
 
-    // Insert new user with all fields
-    const newUser = await pool.query(
-      `INSERT INTO users (
-        email, username, password_hash, first_name, last_name, role, phone,
-        bp_number, city, woreda, kebele, house_plot_number, nearby_landmark, address,
-        account_type, organization_name, organization_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) 
-      RETURNING id, email, username, first_name, last_name, role`,
-      [
-        email, 
+      const newUserRes = await client.query(insertUserText, [
         username,
-        passwordHash, 
-        firstName, 
-        lastName, 
-        role, 
+        email,
+        passwordHash,
         phone || null,
-        bpNumber || null,
-        city || null,
-        woreda || null,
-        kebele || null,
-        housePlotNumber || null,
-        nearbyLandmark || null,
-        fullAddress || null,
-        accountType || 'individual',
-        organizationName || null,
-        organizationType || null
-      ]
-    );
+        (req.body.languagePreference || 'English'),
+        role,
+        true
+      ]);
 
-    res.status(201).json({
-      message: 'User registered successfully',
-      user: newUser.rows[0]
-    });
+      const createdUser = newUserRes.rows[0];
+
+      // If this is an individual customer, create a customer_profiles row;
+      // if business, create a business_profiles row
+      let createdProfile = null;
+      if (role === 'customer') {
+        const userIdForProfile = createdUser.userID;
+        const insertProfileText = `INSERT INTO public.customer_profiles (
+          "userID", firstName, lastName, "pbNumber", city, woreda, kebele, "housePlotNumber", "nearbyLandmark"
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`;
+
+        const profileRes = await client.query(insertProfileText, [
+          userIdForProfile,
+          firstName || null,
+          lastName || null,
+          bpNumber || null,
+          city || null,
+          woreda || null,
+          kebele || null,
+          housePlotNumber || null,
+          nearbyLandmark || null
+        ]);
+
+        createdProfile = profileRes.rows[0];
+      } else if (role === 'business') {
+        const userIdForProfile = createdUser.userID;
+        const insertBusinessText = `INSERT INTO public.business_profiles (
+          "userID", "organizationName", "organizationType"
+        ) VALUES ($1,$2,$3) RETURNING *`;
+
+        const businessRes = await client.query(insertBusinessText, [
+          userIdForProfile,
+          organizationName || null,
+          organizationType || null
+        ]);
+
+        // Also save individual contact/profile info in customer_profiles
+        const insertProfileText = `INSERT INTO public.customer_profiles (
+          "userID", firstName, lastName, "pbNumber", city, woreda, kebele, "housePlotNumber", "nearbyLandmark"
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`;
+
+        const custRes = await client.query(insertProfileText, [
+          userIdForProfile,
+          firstName || null,
+          lastName || null,
+          bpNumber || null,
+          city || null,
+          woreda || null,
+          kebele || null,
+          housePlotNumber || null,
+          nearbyLandmark || null
+        ]);
+
+        createdProfile = businessRes.rows[0];
+        // attach customer profile for response convenience
+        createdProfile.customerProfile = custRes.rows[0];
+      }
+
+      await client.query('COMMIT');
+
+      // Return created user summary (include profile names if available)
+      const userResponse = {
+        id: createdUser.userID,
+        email: createdUser.email,
+        username: createdUser.username,
+        role: createdUser.role
+      };
+
+      if (createdProfile) {
+        if (role === 'customer') {
+          userResponse.firstName = createdProfile.firstname || createdProfile.firstName || null;
+          userResponse.lastName = createdProfile.lastname || createdProfile.lastName || null;
+        } else if (role === 'business') {
+          userResponse.organizationName = createdProfile.organizationName || createdProfile.organization_name || null;
+          userResponse.organizationType = createdProfile.organizationType || createdProfile.organization_type || null;
+          if (createdProfile.customerProfile) {
+            userResponse.firstName = createdProfile.customerProfile.firstname || createdProfile.customerProfile.firstName || null;
+            userResponse.lastName = createdProfile.customerProfile.lastname || createdProfile.customerProfile.lastName || null;
+          }
+        }
+      }
+
+      res.status(201).json({
+        message: 'User registered successfully',
+        user: userResponse
+      });
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      console.error('Transaction error during registration:', txErr);
+      throw txErr;
+    } finally {
+      client.release();
+    }
 
   } catch (error) {
     console.error('Registration error:', error);
@@ -103,10 +182,10 @@ router.post('/login', async (req, res) => {
 
     console.log('Login attempt for:', email);
 
-    // Find user by email or username
+    // Find user by email or username in public.users
     console.log('Querying database...');
     const user = await pool.query(
-      'SELECT * FROM users WHERE email = $1 OR username = $1',
+      'SELECT * FROM public.users WHERE email = $1 OR username = $1',
       [email]
     );
 
@@ -120,9 +199,9 @@ router.post('/login', async (req, res) => {
     const userData = user.rows[0];
     console.log('User found:', userData.email, 'Role:', userData.role);
 
-    // Check password
+    // Check password (supabase schema stores password in `password` column)
     console.log('Checking password...');
-    const validPassword = await bcrypt.compare(password, userData.password_hash);
+    const validPassword = await bcrypt.compare(password, userData.password);
     console.log('Password valid:', validPassword);
 
     if (!validPassword) {
@@ -132,22 +211,31 @@ router.post('/login', async (req, res) => {
 
     // Generate JWT token with role
     const token = jwt.sign(
-      { userId: userData.id, email: userData.email, role: userData.role },
+      { userId: userData.userID, email: userData.email, role: userData.role },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
 
     console.log('Login successful for:', email);
 
+    // Try to fetch customer profile to return names
+    let profile = null;
+    try {
+      const profRes = await pool.query('SELECT firstName, lastName FROM public.customer_profiles WHERE "userID" = $1 LIMIT 1', [userData.userID]);
+      if (profRes.rows.length > 0) profile = profRes.rows[0];
+    } catch (e) {
+      console.warn('Failed to fetch profile for user', userData.userID, e.message);
+    }
+
     res.json({
       message: 'Login successful',
       token,
       user: {
-        id: userData.id,
+        id: userData.userID,
         email: userData.email,
         username: userData.username,
-        firstName: userData.first_name,
-        lastName: userData.last_name,
+        firstName: profile ? profile.firstname || profile.firstName : null,
+        lastName: profile ? profile.lastname || profile.lastName : null,
         role: userData.role
       }
     });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogIn, Key, Mail, AlertCircle } from 'lucide-react';
+import { LogIn, Key, Mail, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const Login = () => {
     const [loginData, setLoginData] = useState({
@@ -9,6 +9,7 @@ const Login = () => {
 
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -140,13 +141,23 @@ const Login = () => {
                         <label className="block text-gray-700 text-sm font-medium mb-1 flex items-center">
                             <Key size={14} className="mr-2" /> Password
                         </label>
-                        <input
-                            type="password"
-                            placeholder="Enter your password"
-                            value={loginData.password}
-                            onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                            className="w-full p-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        />
+                        <div className="relative">
+                            <input
+                                type={showPassword ? 'text' : 'password'}
+                                placeholder="Enter your password"
+                                value={loginData.password}
+                                onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                                className="w-full p-2.5 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-500 focus:outline-none"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                            </button>
+                        </div>
                         {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password}</p>}
                     </div>
 

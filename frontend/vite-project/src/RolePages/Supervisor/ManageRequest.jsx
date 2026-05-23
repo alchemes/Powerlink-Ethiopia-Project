@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL from '../../config/api';
 
 const ManageRequest = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
@@ -33,6 +34,18 @@ const ManageRequest = () => {
     // Fetch service requests from backend
     useEffect(() => {
         fetchRequests();
+        // Subscribe to server-sent events for immediate updates
+        const eventsUrl = `${API_BASE_URL}/api/events/service-requests`;
+        const es = new EventSource(eventsUrl);
+        es.addEventListener('new-request', (e) => {
+            try { JSON.parse(e.data); } catch (err) {}
+            // refresh list when a new request arrives
+            fetchRequests();
+        });
+        es.onerror = (err) => {
+            console.error('SSE connection error', err);
+            es.close();
+        };
         // Refresh every 30 seconds
         const interval = setInterval(fetchRequests, 30000);
         return () => clearInterval(interval);
@@ -62,8 +75,10 @@ const ManageRequest = () => {
                     woreda: request.woreda,
                     kebele: request.kebele,
                     documents: request.documents,
-                    supervisorNotes: request.supervisor_notes,
-                    assignedTo: request.assigned_to_username || 'Not assigned',
+                        supervisorNotes: request.supervisor_notes,
+                        assignedTo: request.assigned_to_username || 'Not assigned',
+                        requestedBy: request.requested_by_name || request.requested_by_email || null,
+                        requestedByEmail: request.requested_by_email || null,
                     createdAt: request.created_at
                 }));
                 setRequests(formattedRequests);
@@ -293,6 +308,16 @@ const ManageRequest = () => {
                                                 <div>
                                                     <span className={`${darkMode ? 'text-gray-400' : 'text-gray-500'} block`}>Phone Number</span>
                                                     <span className={`font-medium ${darkMode ? 'text-white' : 'text-gray-800'}`}>{selectedRequest.phone}</span>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-start">
+                                                <User size={16} className={`mr-2 mt-0.5 ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`} />
+                                                <div>
+                                                    <span className={`${darkMode ? 'text-gray-400' : 'text-gray-500'} block`}>Requested By</span>
+                                                    <span className={`font-medium ${darkMode ? 'text-white' : 'text-gray-800'}`}>{selectedRequest.requestedBy || 'Self'}</span>
+                                                    {selectedRequest.requestedByEmail && (
+                                                        <span className={`${darkMode ? 'text-gray-500' : 'text-gray-600'} block text-xs`}>{selectedRequest.requestedByEmail}</span>
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="flex items-start">

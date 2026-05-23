@@ -1,0 +1,53 @@
+{
+  "info": {
+    "name": "PowerLink API",
+    "_postman_id": "powerlink-collection-1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Register User",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"newadmin@example.com\",\n  \"password\": \"ChooseAStrongPassword123!\",\n  \"firstName\": \"New\",\n  \"lastName\": \"Admin\",\n  \"userType\": \"admin\",\n  \"bpNumber\": \"BP12345\",\n  \"city\": \"Addis Ababa\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/auth/register",
+          "host": ["{{base_url}}"],
+          "path": ["api","auth","register"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"newadmin@example.com\",\n  \"password\": \"ChooseAStrongPassword123!\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["api","auth","login"]
+        }
+      },
+      "response": []
+    }
+  ]
+}

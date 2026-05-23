@@ -7,19 +7,18 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
-        id, 
-        email, 
-        username, 
-        first_name, 
-        last_name, 
-        role,
-        is_active, 
-        email_verified, 
-        created_at, 
-        updated_at
-      FROM users 
-      ORDER BY created_at DESC
+      SELECT u."userID" AS id,
+        u.email,
+        u.username,
+        cp.firstName AS first_name,
+        cp.lastName AS last_name,
+        u.role,
+        u."isActive" AS is_active,
+        u."createdAt" AS created_at,
+        u."lastLogin" AS last_login
+      FROM public.users u
+      LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+      ORDER BY u."createdAt" DESC
     `);
 
     res.json({
@@ -41,19 +40,18 @@ router.get('/:id', async (req, res) => {
     const { id } = req.params;
 
     const result = await pool.query(`
-      SELECT 
-        id, 
-        email, 
-        username, 
-        first_name, 
-        last_name, 
-        role,
-        is_active, 
-        email_verified, 
-        created_at, 
-        updated_at
-      FROM users 
-      WHERE id = $1
+      SELECT u."userID" AS id,
+        u.email,
+        u.username,
+        cp.firstName AS first_name,
+        cp.lastName AS last_name,
+        u.role,
+        u."isActive" AS is_active,
+        u."createdAt" AS created_at,
+        u."lastLogin" AS last_login
+      FROM public.users u
+      LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+      WHERE u."userID" = $1
     `, [id]);
 
     if (result.rows.length === 0) {
@@ -80,21 +78,30 @@ router.get('/:id', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { email, username, first_name, last_name, is_active, email_verified } = req.body;
+    const { email, username, first_name, last_name, is_active } = req.body;
 
+    // Update public.users
     const result = await pool.query(`
-      UPDATE users 
-      SET 
-        email = COALESCE($1, email),
-        username = COALESCE($2, username),
-        first_name = COALESCE($3, first_name),
-        last_name = COALESCE($4, last_name),
-        is_active = COALESCE($5, is_active),
-        email_verified = COALESCE($6, email_verified),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $7
-      RETURNING id, email, username, first_name, last_name, is_active, email_verified, created_at, updated_at
-    `, [email, username, first_name, last_name, is_active, email_verified, id]);
+      UPDATE public.users u
+      SET
+        email = COALESCE($1, u.email),
+        username = COALESCE($2, u.username),
+        "isActive" = COALESCE($3, u."isActive"),
+        "lastLogin" = u."lastLogin"
+      WHERE u."userID" = $4
+      RETURNING u."userID" AS id, u.email, u.username, u.role, u."isActive" AS is_active, u."createdAt" AS created_at, u."lastLogin" AS last_login
+    `, [email, username, is_active, id]);
+
+    // Upsert customer profile names if provided
+    if (result.rows.length > 0 && (first_name !== undefined || last_name !== undefined)) {
+      await pool.query(`
+        INSERT INTO public.customer_profiles ("userID", firstName, lastName)
+        VALUES ($1, $2, $3)
+        ON CONFLICT ("userID") DO UPDATE SET
+          firstName = COALESCE(EXCLUDED.firstName, public.customer_profiles.firstName),
+          lastName = COALESCE(EXCLUDED.lastName, public.customer_profiles.lastName)
+      `, [id, first_name || null, last_name || null]);
+    }
 
     if (result.rows.length === 0) {
       return res.status(404).json({
@@ -123,7 +130,7 @@ router.delete('/:id', async (req, res) => {
     const { id } = req.params;
 
     const result = await pool.query(
-      'DELETE FROM users WHERE id = $1 RETURNING *',
+      'DELETE FROM public.users WHERE "userID" = $1 RETURNING *',
       [id]
     );
 
@@ -163,12 +170,11 @@ router.patch('/:id/role', async (req, res) => {
     }
 
     const result = await pool.query(`
-      UPDATE users 
+      UPDATE public.users 
       SET 
-        role = $1,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $2
-      RETURNING id, email, username, first_name, last_name, is_active, email_verified, role, created_at, updated_at
+        role = $1
+      WHERE "userID" = $2
+      RETURNING "userID" AS id, email, username, role, "isActive" AS is_active, "createdAt" AS created_at, "lastLogin" AS last_login
     `, [role, id]);
 
     if (result.rows.length === 0) {
@@ -198,12 +204,11 @@ router.patch('/:id/toggle', async (req, res) => {
     const { id } = req.params;
 
     const result = await pool.query(`
-      UPDATE users 
+      UPDATE public.users 
       SET 
-        is_active = NOT is_active,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
-      RETURNING id, email, username, first_name, last_name, is_active, email_verified, created_at, updated_at
+        "isActive" = NOT "isActive"
+      WHERE "userID" = $1
+      RETURNING "userID" AS id, email, username, role, "isActive" AS is_active, "createdAt" AS created_at, "lastLogin" AS last_login
     `, [id]);
 
     if (result.rows.length === 0) {

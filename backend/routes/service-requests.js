@@ -2,52 +2,179 @@ const express = require('express');
 const pool = require('../config/database');
 
 const router = express.Router();
+const sse = require('../sse');
+
+// Detect which service request table exists and prepare mapping
+let dbTableVariant = null; // 'new' for service_requests, 'legacy' for "ServiceRequest"
+let tableReadyPromise = (async () => {
+  try {
+    // Check for lowercase table first
+    const r1 = await pool.query("SELECT to_regclass('public.service_requests') as tbl");
+    if (r1.rows[0] && r1.rows[0].tbl) {
+      dbTableVariant = 'new';
+      console.log('Using table: service_requests');
+      return;
+    }
+
+    // Check for quoted PascalCase table
+    const r2 = await pool.query("SELECT to_regclass('public." + '"ServiceRequest"' + "') as tbl");
+    if (r2.rows[0] && r2.rows[0].tbl) {
+      dbTableVariant = 'legacy';
+      console.log('Using table: "ServiceRequest" (legacy)');
+      return;
+    }
+
+    // No known table exists
+    dbTableVariant = null;
+    console.warn('No service request table detected (service_requests or "ServiceRequest").');
+  } catch (err) {
+    console.error('Error detecting service request table:', err && err.stack ? err.stack : err);
+    dbTableVariant = null;
+  }
+})();
+
+// Helper: fetch documents for a legacy service request
+async function getDocumentsForLegacy(ticketId, originalTicketId) {
+  try {
+    // Try by numeric requestid first
+    const docsById = await pool.query('SELECT documentid, filename, filetype, filepath, uploadDate FROM "Document" WHERE requestid = $1', [ticketId]);
+    if (docsById.rows && docsById.rows.length > 0) return docsById.rows;
+
+    // If not found, try by filepath pattern using originalTicketId
+    if (originalTicketId) {
+      const pattern = `%/uploads/${originalTicketId}/%`;
+      // filepath stored like /uploads/<ticketId>/<filename>
+      const docsByPath = await pool.query('SELECT documentid, filename, filetype, filepath, uploadDate FROM "Document" WHERE filepath LIKE $1', ["%/" + originalTicketId + "/%"]);
+      return docsByPath.rows || [];
+    }
+    return [];
+  } catch (err) {
+    console.error('Error fetching documents for legacy request:', err && err.stack ? err.stack : err);
+    return [];
+  }
+}
 
 // Get all service requests (for supervisor)
 router.get('/', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT 
-        id,
-        ticket_id,
-        service_type,
-        full_name,
-        phone,
-        city,
-        woreda,
-        kebele,
-        full_address,
-        documents,
-        status,
-        priority,
-        assigned_to,
-        supervisor_notes,
-        created_at,
-        updated_at
-      FROM service_requests
-      ORDER BY 
-        CASE status 
-          WHEN 'pending' THEN 1 
-          WHEN 'under_review' THEN 2 
-          WHEN 'approved' THEN 3 
-          WHEN 'assigned' THEN 4 
-          WHEN 'in_progress' THEN 5 
-          WHEN 'completed' THEN 6 
-          WHEN 'rejected' THEN 7 
-        END,
-        CASE priority 
-          WHEN 'high' THEN 1 
-          WHEN 'medium' THEN 2 
-          WHEN 'low' THEN 3 
-        END,
-        created_at DESC
-    `);
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
 
-    res.json({
-      success: true,
-      requests: result.rows,
-      count: result.rows.length
-    });
+    // Helper to normalize legacy row to new shape
+    const normalizeLegacy = (row) => {
+      let desc = {};
+      try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
+      return {
+        id: row.ticketid || row.ticket_id,
+        ticket_id: row.ticketid || row.ticket_id,
+        service_type: row.requesttype || row.request_type,
+        full_name: desc.fullName || null,
+        phone: desc.phone || null,
+        city: desc.city || null,
+        woreda: desc.woreda || null,
+        kebele: desc.kebele || null,
+        full_address: desc.fullAddress || null,
+        documents: desc.documents || [],
+        status: row.status,
+        priority: row.priority,
+        assigned_to: row.technicianid || row.technicianID,
+        supervisor_notes: null,
+        created_at: row.submissiondate || row.created_at,
+        updated_at: row.submissiondate || row.created_at
+      };
+    };
+
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        SELECT 
+          sr.id,
+          sr.ticket_id,
+          sr.service_type,
+          sr.full_name,
+          sr.phone,
+          sr.city,
+          sr.woreda,
+          sr.kebele,
+          sr.full_address,
+          sr.documents,
+          sr.status,
+          sr.priority,
+          sr.assigned_to,
+          sr.supervisor_notes,
+          sr.created_at,
+          sr.updated_at,
+          COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name,
+          u.email AS requested_by_email,
+          u."userID" AS requested_by_id
+        FROM service_requests sr
+        LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
+        ORDER BY 
+          CASE status 
+            WHEN 'pending' THEN 1 
+            WHEN 'under_review' THEN 2 
+            WHEN 'approved' THEN 3 
+            WHEN 'assigned' THEN 4 
+            WHEN 'in_progress' THEN 5 
+            WHEN 'completed' THEN 6 
+            WHEN 'rejected' THEN 7 
+          END,
+          CASE priority 
+            WHEN 'high' THEN 1 
+            WHEN 'medium' THEN 2 
+            WHEN 'low' THEN 3 
+          END,
+          created_at DESC
+      `);
+      return res.json({ success: true, requests: result.rows, count: result.rows.length });
+    }
+
+    // legacy: query different table
+    const legacyRows = await pool.query('SELECT ticketid as ticket_id, requesttype as request_type, status, priority, technicianid, userid, description, submissiondate as created_at FROM "ServiceRequest" ORDER BY submissiondate DESC');
+    const mapped = await Promise.all(legacyRows.rows.map(async (row) => {
+      let desc = {};
+      try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
+      const originalTicket = desc.originalTicketId || null;
+      const docs = await getDocumentsForLegacy(row.ticketid || row.ticket_id, originalTicket);
+      // fetch requester info if userid present
+      let requester = null;
+      try {
+        if (row.userid) {
+          const ures = await pool.query(`
+            SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+            FROM public.users u
+            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+            WHERE u."userID" = $1
+          `, [row.userid]);
+          if (ures.rows.length) requester = ures.rows[0];
+        }
+      } catch (e) { requester = null; }
+
+      const mappedRow = {
+        id: row.ticketid || row.ticket_id,
+        ticket_id: row.ticketid || row.ticket_id,
+        service_type: row.requesttype || row.request_type,
+        full_name: desc.fullName || null,
+        phone: desc.phone || null,
+        city: desc.city || null,
+        woreda: desc.woreda || null,
+        kebele: desc.kebele || null,
+        full_address: desc.fullAddress || null,
+        documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+        status: row.status,
+        priority: row.priority,
+        assigned_to: row.technicianid || row.technicianID,
+        supervisor_notes: null,
+        created_at: row.submissiondate || row.created_at,
+        updated_at: row.submissiondate || row.created_at
+      };
+      if (requester) {
+        mappedRow.requested_by_id = requester.id;
+        mappedRow.requested_by_email = requester.email;
+        mappedRow.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
+      }
+      return mappedRow;
+    }));
+    res.json({ success: true, requests: mapped, count: mapped.length });
   } catch (error) {
     console.error('Error fetching service requests:', error);
     res.status(500).json({
@@ -60,37 +187,91 @@ router.get('/', async (req, res) => {
 // Get pending service requests only
 router.get('/pending', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT 
-        id,
-        ticket_id,
-        service_type,
-        full_name,
-        phone,
-        city,
-        woreda,
-        kebele,
-        full_address,
-        documents,
-        status,
-        priority,
-        created_at
-      FROM service_requests
-      WHERE status IN ('pending', 'under_review')
-      ORDER BY 
-        CASE priority 
-          WHEN 'high' THEN 1 
-          WHEN 'medium' THEN 2 
-          WHEN 'low' THEN 3 
-        END,
-        created_at ASC
-    `);
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
 
-    res.json({
-      success: true,
-      requests: result.rows,
-      count: result.rows.length
-    });
+    const normalizeLegacy = (row) => {
+      let desc = {};
+      try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
+      return {
+        id: row.ticketid || row.ticketID,
+        ticket_id: row.ticketid || row.ticketID,
+        service_type: row.requesttype || row.requestType,
+        full_name: desc.fullName || null,
+        phone: desc.phone || null,
+        city: desc.city || null,
+        woreda: desc.woreda || null,
+        kebele: desc.kebele || null,
+        full_address: desc.fullAddress || null,
+        documents: desc.documents || [],
+        status: row.status,
+        priority: row.priority,
+        created_at: row.submissiondate || row.submissionDate
+      };
+    };
+
+    if (dbTableVariant === 'new') {
+      // attach requester info via join
+      const pendingWithRequester = await pool.query(`
+        SELECT sr.*, COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
+        FROM service_requests sr
+        LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
+        WHERE sr.status IN ('pending', 'under_review')
+        ORDER BY 
+          CASE sr.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 END,
+          sr.created_at ASC
+      `);
+      return res.json({ success: true, requests: pendingWithRequester.rows, count: pendingWithRequester.rows.length });
+    }
+
+    // legacy: consider legacy statuses
+    const legacyRows = await pool.query(`SELECT ticketid as ticket_id, requesttype as request_type, status, priority, userid, description, submissiondate as created_at FROM "ServiceRequest" WHERE lower(status) IN ('pending','validating') ORDER BY submissiondate ASC`);
+    const mapped = await Promise.all(legacyRows.rows.map(async (row) => {
+      let desc = {};
+      try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
+      const originalTicket = desc.originalTicketId || null;
+      const docs = await getDocumentsForLegacy(row.ticketid || row.ticket_id, originalTicket);
+
+      // fetch requester if userid present
+      let requester = null;
+      try {
+        if (row.userid) {
+          const ures = await pool.query(`
+            SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+            FROM public.users u
+            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+            WHERE u."userID" = $1
+          `, [row.userid]);
+          if (ures.rows.length) requester = ures.rows[0];
+        } else if (desc && desc.requestedById) {
+          const ures = await pool.query(`SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name FROM public.users u LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID" WHERE u."userID" = $1`, [desc.requestedById]);
+          if (ures.rows.length) requester = ures.rows[0];
+        }
+      } catch (e) { requester = null; }
+
+      const base = {
+        id: row.ticketid || row.ticket_id,
+        ticket_id: row.ticketid || row.ticket_id,
+        service_type: row.requesttype || row.request_type,
+        full_name: desc.fullName || null,
+        phone: desc.phone || null,
+        city: desc.city || null,
+        woreda: desc.woreda || null,
+        kebele: desc.kebele || null,
+        full_address: desc.fullAddress || null,
+        documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+        status: row.status,
+        priority: row.priority,
+        created_at: row.submissiondate || row.created_at
+      };
+      if (requester) {
+        base.requested_by_id = requester.id;
+        base.requested_by_email = requester.email;
+        base.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
+      }
+      return base;
+    }));
+    res.json({ success: true, requests: mapped, count: mapped.length });
   } catch (error) {
     console.error('Error fetching pending requests:', error);
     res.status(500).json({
@@ -100,26 +281,147 @@ router.get('/pending', async (req, res) => {
   }
 });
 
+// (moved) Get single service request by ID - handler defined after user-specific route to avoid route conflicts
+
+// Get service requests by user ID
+router.get('/user/:userId', async (req, res) => {
+  try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
+    const { userId } = req.params;
+    console.log('=== BACKEND: Fetching tickets for user ===');
+    console.log('User ID:', userId);
+
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        SELECT 
+          sr.id,
+          sr.ticket_id,
+          sr.service_type,
+          sr.full_name,
+          sr.phone,
+          sr.city,
+          sr.woreda,
+          sr.kebele,
+          sr.full_address,
+          sr.documents,
+          sr.status,
+          sr.priority,
+          sr.assigned_to,
+          sr.supervisor_notes,
+          sr.created_at,
+          sr.updated_at,
+          COALESCE(u.first_name, u.firstname, u."firstName", u.username) as assigned_to_username
+          FROM service_requests sr
+          LEFT JOIN users u ON (sr.assigned_to = u.id OR sr.assigned_to = u."userID")
+          WHERE sr.created_by = $1
+        ORDER BY sr.created_at DESC
+      `, [userId]);
+      return res.json({ success: true, tickets: result.rows, count: result.rows.length });
+    }
+
+    // legacy table: userID column and different fields
+    const legacyRows = await pool.query('SELECT ticketid as ticket_id, requesttype as request_type, status, priority, technicianid, userid, description, submissiondate as created_at FROM "ServiceRequest" WHERE userid = $1 ORDER BY submissiondate DESC', [userId]);
+    const mapped = await Promise.all(legacyRows.rows.map(async (r) => {
+      let desc = {};
+      try { desc = r.description ? JSON.parse(r.description) : {}; } catch (e) { desc = {}; }
+      const originalTicket = desc.originalTicketId || null;
+      const docs = await getDocumentsForLegacy(r.ticketid || r.ticket_id, originalTicket);
+      return {
+        id: r.ticket_id,
+        ticket_id: r.ticket_id,
+        service_type: r.request_type,
+        full_name: desc.fullName || null,
+        phone: desc.phone || null,
+        city: desc.city || null,
+        woreda: desc.woreda || null,
+        kebele: desc.kebele || null,
+        full_address: desc.fullAddress || null,
+        documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+        status: r.status,
+        priority: r.priority,
+        assigned_to: r.technicianid,
+        supervisor_notes: null,
+        created_at: r.created_at
+      };
+    }));
+    console.log('Query result:', mapped.length, 'tickets found');
+    res.json({ success: true, tickets: mapped, count: mapped.length });
+  } catch (error) {
+    console.error('Error fetching user tickets:', error && error.stack ? error.stack : error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch user tickets',
+      details: error && error.message ? error.message : String(error)
+    });
+  }
+});
+
 // Get single service request by ID
 router.get('/:id', async (req, res) => {
   try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
     const { id } = req.params;
-    const result = await pool.query(
-      'SELECT * FROM service_requests WHERE id = $1',
-      [id]
-    );
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        SELECT sr.*, COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
+        FROM service_requests sr
+        LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
+        WHERE sr.id = $1
+      `, [id]);
+      if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      return res.json({ success: true, request: result.rows[0] });
     }
 
-    res.json({
-      success: true,
-      request: result.rows[0]
-    });
+    // legacy
+    const legacy = await pool.query('SELECT ticketid as ticket_id, requesttype as request_type, status, priority, technicianid, userid, description, submissiondate as created_at FROM "ServiceRequest" WHERE ticketid = $1', [id]);
+    if (legacy.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+    const row = legacy.rows[0];
+    let desc = {};
+    try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
+    const docs = await getDocumentsForLegacy(row.ticketid || row.ticket_id, desc.originalTicketId || null);
+    // attach requester info for legacy single request
+    let requester = null;
+    try {
+      if (row.userid) {
+        const ures = await pool.query(`
+          SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+          FROM public.users u
+          LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+          WHERE u."userID" = $1
+        `, [row.userid]);
+        if (ures.rows.length) requester = ures.rows[0];
+      } else if (desc && desc.requestedById) {
+        const ures = await pool.query(`SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name FROM public.users u LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID" WHERE u."userID" = $1`, [desc.requestedById]);
+        if (ures.rows.length) requester = ures.rows[0];
+      }
+    } catch (e) { requester = null; }
+
+    const mapped = {
+      id: row.ticketid || row.ticket_id,
+      ticket_id: row.ticketid || row.ticket_id,
+      service_type: row.requesttype || row.request_type,
+      full_name: desc.fullName || null,
+      phone: desc.phone || null,
+      city: desc.city || null,
+      woreda: desc.woreda || null,
+      kebele: desc.kebele || null,
+      full_address: desc.fullAddress || null,
+      documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+      status: row.status,
+      priority: row.priority,
+      assigned_to: row.technicianid || row.technicianID,
+      supervisor_notes: null,
+      created_at: row.submissiondate || row.created_at
+    };
+    if (requester) {
+      mapped.requested_by_id = requester.id;
+      mapped.requested_by_email = requester.email;
+      mapped.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
+    }
+    res.json({ success: true, request: mapped });
   } catch (error) {
     console.error('Error fetching service request:', error);
     res.status(500).json({
@@ -129,59 +431,15 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Get service requests by user ID
-router.get('/user/:userId', async (req, res) => {
-  try {
-    const { userId } = req.params;
-
-    console.log('=== BACKEND: Fetching tickets for user ===');
-    console.log('User ID:', userId);
-
-    const result = await pool.query(`
-      SELECT 
-        sr.id,
-        sr.ticket_id,
-        sr.service_type,
-        sr.full_name,
-        sr.phone,
-        sr.city,
-        sr.woreda,
-        sr.kebele,
-        sr.full_address,
-        sr.documents,
-        sr.status,
-        sr.priority,
-        sr.assigned_to,
-        sr.supervisor_notes,
-        sr.created_at,
-        sr.updated_at,
-        CONCAT(u.first_name, ' ', u.last_name) as assigned_to_username
-      FROM service_requests sr
-      LEFT JOIN users u ON sr.assigned_to = u.id
-      WHERE sr.created_by = $1
-      ORDER BY sr.created_at DESC
-    `, [userId]);
-
-    console.log('Query result:', result.rows.length, 'tickets found');
-    console.log('Tickets:', result.rows);
-
-    res.json({
-      success: true,
-      tickets: result.rows,
-      count: result.rows.length
-    });
-  } catch (error) {
-    console.error('Error fetching user tickets:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch user tickets'
-    });
-  }
-});
-
 // Create new service request
 router.post('/', async (req, res) => {
   try {
+    // Ensure we know which table to use
+    await tableReadyPromise;
+
+    if (!dbTableVariant) {
+      return res.status(500).json({ success: false, error: 'No service request table found in database' });
+    }
     // Support both camelCase (from frontend) and snake_case
     const {
       ticket_id,
@@ -222,49 +480,107 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const result = await pool.query(`
-      INSERT INTO service_requests (
-        ticket_id,
-        service_type,
-        full_name,
+    let result;
+
+    if (dbTableVariant === 'new') {
+      // original schema
+      result = await pool.query(`
+        INSERT INTO service_requests (
+          ticket_id,
+          service_type,
+          full_name,
+          phone,
+          city,
+          woreda,
+          kebele,
+          house_plot_number,
+          nearby_landmark,
+          full_address,
+          documents,
+          created_by,
+          status
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending')
+        RETURNING *
+      `, [
+        ticketIdValue,
+        serviceTypeValue,
+        fullNameValue,
         phone,
         city,
         woreda,
         kebele,
-        house_plot_number,
-        nearby_landmark,
-        full_address,
-        documents,
-        created_by,
-        status
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending')
-      RETURNING *
-    `, [
-      ticketIdValue,
-      serviceTypeValue,
-      fullNameValue,
-      phone,
-      city,
-      woreda,
-      kebele,
-      housePlotNumberValue,
-      nearbyLandmarkValue,
-      fullAddressValue,
-      JSON.stringify(documents || []),
-      createdByValue
-    ]);
+        housePlotNumberValue,
+        nearbyLandmarkValue,
+        fullAddressValue,
+        JSON.stringify(documents || []),
+        createdByValue
+      ]);
+    } else {
+      // legacy "ServiceRequest" schema: map fields conservatively
+      // Map frontend service ids to enum values used in DB
+      const serviceTypeMap = {
+        'new-service': 'NewConnection',
+        'relocation': 'Relocation',
+        'name-change': 'NameChange',
+        'tariff-change': 'TariffChange',
+        'meter-separation': 'MeterSeparation',
+        'outage': 'Outage'
+      };
+
+      const legacyRequestType = serviceTypeMap[serviceTypeValue] || serviceTypeMap[ticketIdValue] || 'NewConnection';
+
+      // Build a description that preserves all incoming data
+      const descriptionObj = {
+        fullName: fullNameValue,
+        phone,
+        city,
+        woreda,
+        kebele,
+        housePlotNumber: housePlotNumberValue,
+        nearbyLandmark: nearbyLandmarkValue,
+        fullAddress: fullAddressValue,
+        documents: documents || [],
+        originalTicketId: ticketIdValue,
+        raw: req.body
+      };
+
+      // Use a fallback geography point (0,0) if no coordinates available
+      const locationExpr = "ST_SetSRID(ST_MakePoint(0,0),4326)::geography";
+
+      const insertQuery = `
+        INSERT INTO "ServiceRequest" (
+          requestType,
+          location,
+          status,
+          priority,
+          userID,
+          description
+        ) VALUES ($1, ${locationExpr}, 'Pending', 'Normal', $2, $3)
+        RETURNING *
+      `;
+
+      result = await pool.query(insertQuery, [legacyRequestType, createdByValue, JSON.stringify(descriptionObj)]);
+    }
+
+    const created = result.rows[0];
+
+    // Broadcast to any subscribed supervisor clients that a new request arrived.
+    try {
+      sse.broadcast('new-request', created);
+    } catch (ignore) {}
 
     res.status(201).json({
       success: true,
       message: 'Service request created successfully',
-      request: result.rows[0]
+      request: created
     });
   } catch (error) {
-    console.error('Error creating service request:', error);
+    console.error('Error creating service request:', error && error.stack ? error.stack : error);
     res.status(500).json({
       success: false,
-      error: 'Failed to create service request'
+      error: 'Failed to create service request',
+      details: error && error.message ? error.message : String(error)
     });
   }
 });
@@ -272,33 +588,50 @@ router.post('/', async (req, res) => {
 // Update service request status and notes
 router.patch('/:id', async (req, res) => {
   try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
     const { id } = req.params;
     const { status, priority, supervisor_notes, assigned_to } = req.body;
 
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        UPDATE service_requests
+        SET
+          status = COALESCE($1, status),
+          priority = COALESCE($2, priority),
+          supervisor_notes = COALESCE($3, supervisor_notes),
+          assigned_to = COALESCE($4, assigned_to),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $5
+        RETURNING *
+      `, [status, priority, supervisor_notes, assigned_to, id]);
+
+      if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      return res.json({ success: true, message: 'Service request updated successfully', request: result.rows[0] });
+    }
+
+    // legacy: update ServiceRequest (ticketID)
+    // If supervisor_notes provided, merge into description JSON
+    let desc = {};
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+    try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
+    if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    const updatedDescription = JSON.stringify(desc);
+
     const result = await pool.query(`
-      UPDATE service_requests
+      UPDATE "ServiceRequest"
       SET
         status = COALESCE($1, status),
         priority = COALESCE($2, priority),
-        supervisor_notes = COALESCE($3, supervisor_notes),
-        assigned_to = COALESCE($4, assigned_to),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $5
+        technicianID = COALESCE($4, technicianID),
+        description = $5,
+        submissionDate = CURRENT_TIMESTAMP
+      WHERE "ticketID" = $3
       RETURNING *
-    `, [status, priority, supervisor_notes, assigned_to, id]);
+    `, [status, priority, id, assigned_to, updatedDescription]);
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Service request updated successfully',
-      request: result.rows[0]
-    });
+    res.json({ success: true, message: 'Service request updated successfully', request: result.rows[0] });
   } catch (error) {
     console.error('Error updating service request:', error);
     res.status(500).json({
@@ -311,31 +644,39 @@ router.patch('/:id', async (req, res) => {
 // Approve service request
 router.post('/:id/approve', async (req, res) => {
   try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
     const { id } = req.params;
     const { supervisor_notes } = req.body;
 
-    const result = await pool.query(`
-      UPDATE service_requests
-      SET
-        status = 'approved',
-        supervisor_notes = COALESCE($1, supervisor_notes),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $2
-      RETURNING *
-    `, [supervisor_notes, id]);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        UPDATE service_requests
+        SET
+          status = 'approved',
+          supervisor_notes = COALESCE($1, supervisor_notes),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2
+        RETURNING *
+      `, [supervisor_notes, id]);
+      if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      return res.json({ success: true, message: 'Service request approved', request: result.rows[0] });
     }
 
-    res.json({
-      success: true,
-      message: 'Service request approved',
-      request: result.rows[0]
-    });
+    // legacy: merge supervisor_notes into description and set status
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+    let desc = {};
+    try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
+    if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    const updatedDescription = JSON.stringify(desc);
+    const result = await pool.query(`
+      UPDATE "ServiceRequest"
+      SET status = 'Assigned', description = $1, submissionDate = CURRENT_TIMESTAMP
+      WHERE "ticketID" = $2
+      RETURNING *
+    `, [updatedDescription, id]);
+    res.json({ success: true, message: 'Service request approved', request: result.rows[0] });
   } catch (error) {
     console.error('Error approving service request:', error);
     res.status(500).json({
@@ -348,31 +689,39 @@ router.post('/:id/approve', async (req, res) => {
 // Reject service request
 router.post('/:id/reject', async (req, res) => {
   try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
     const { id } = req.params;
     const { supervisor_notes } = req.body;
 
-    const result = await pool.query(`
-      UPDATE service_requests
-      SET
-        status = 'rejected',
-        supervisor_notes = COALESCE($1, supervisor_notes),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $2
-      RETURNING *
-    `, [supervisor_notes, id]);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
+    if (dbTableVariant === 'new') {
+      const result = await pool.query(`
+        UPDATE service_requests
+        SET
+          status = 'rejected',
+          supervisor_notes = COALESCE($1, supervisor_notes),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2
+        RETURNING *
+      `, [supervisor_notes, id]);
+      if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      return res.json({ success: true, message: 'Service request rejected', request: result.rows[0] });
     }
 
-    res.json({
-      success: true,
-      message: 'Service request rejected',
-      request: result.rows[0]
-    });
+    // legacy: merge supervisor_notes into description and set status
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+    let desc = {};
+    try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
+    if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    const updatedDescription = JSON.stringify(desc);
+    const result = await pool.query(`
+      UPDATE "ServiceRequest"
+      SET status = 'Rejected', description = $1, submissionDate = CURRENT_TIMESTAMP
+      WHERE "ticketID" = $2
+      RETURNING *
+    `, [updatedDescription, id]);
+    res.json({ success: true, message: 'Service request rejected', request: result.rows[0] });
   } catch (error) {
     console.error('Error rejecting service request:', error);
     res.status(500).json({

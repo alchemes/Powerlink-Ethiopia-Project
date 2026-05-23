@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 
 const router = express.Router();
+const pool = require('../config/database');
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = path.join(__dirname, '..', 'uploads');
@@ -146,6 +147,28 @@ router.post('/service-documents', upload.fields([
                     index: index
                 });
             });
+        }
+
+        // Persist document metadata into Document table when available
+        try {
+            const requestIdInt = ticketId && !isNaN(parseInt(ticketId, 10)) ? parseInt(ticketId, 10) : null;
+            for (const doc of documents) {
+                const filepath = doc.path; // /uploads/<ticketId>/<filename>
+                const filename = doc.storedName || doc.originalName;
+                const filetype = doc.type || '';
+
+                const insertRes = await pool.query(
+                    'INSERT INTO "Document" (filename, filetype, filepath, requestid) VALUES ($1, $2, $3, $4) RETURNING documentid',
+                    [filename, filetype, filepath, requestIdInt]
+                );
+
+                if (insertRes && insertRes.rows && insertRes.rows[0]) {
+                    doc.documentId = insertRes.rows[0].documentid;
+                }
+            }
+        } catch (dbErr) {
+            console.error('Error saving document metadata to Document table:', dbErr && dbErr.stack ? dbErr.stack : dbErr);
+            // proceed — uploads succeeded, but DB metadata failed; return upload response with a note
         }
 
         res.json({

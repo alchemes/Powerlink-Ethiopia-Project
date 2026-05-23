@@ -26,11 +26,11 @@ router.get('/', async (req, res) => {
         sr.supervisor_notes,
         sr.created_at,
         sr.updated_at,
-        u1.username as created_by_username,
-        u2.username as assigned_to_username
+        COALESCE(u1.username, u1.first_name, u1.firstname, u1."firstName") as created_by_username,
+          COALESCE(u2.username, u2.first_name, u2.firstname, u2."firstName") as assigned_to_username
       FROM service_requests sr
-      LEFT JOIN users u1 ON sr.created_by = u1.id
-      LEFT JOIN users u2 ON sr.assigned_to = u2.id
+      LEFT JOIN users u1 ON (sr.created_by = u1.id OR sr.created_by = u1."userID")
+      LEFT JOIN users u2 ON (sr.assigned_to = u2.id OR sr.assigned_to = u2."userID")
     `;
 
     const conditions = [];

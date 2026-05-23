@@ -85,6 +85,10 @@ app.use('/api/outages', require('./routes/outages'));
 app.use('/api/service-requests', require('./routes/service-requests'));
 app.use('/api/uploads', require('./routes/uploads'));
 
+// Server-Sent Events endpoint for service-requests (supervisor clients can subscribe)
+const sse = require('./sse');
+app.get('/api/events/service-requests', (req, res) => sse.addClient(req, res));
+
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
