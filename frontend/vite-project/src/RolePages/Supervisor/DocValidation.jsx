@@ -24,6 +24,7 @@ const DocValidation = () => {
     const targetRequestId = location.state?.requestId;
 
     const [selectedDoc, setSelectedDoc] = useState(null);
+    const [selectedDocId, setSelectedDocId] = useState(null);
     const [filter, setFilter] = useState('all');
     const [loading, setLoading] = useState(true);
     const [documents, setDocuments] = useState([]);
@@ -31,6 +32,9 @@ const DocValidation = () => {
     const [selectedRejectionReason, setSelectedRejectionReason] = useState('');
     const [customRejectionReason, setCustomRejectionReason] = useState('');
     const [docToReject, setDocToReject] = useState(null);
+    const [showUnapproveModal, setShowUnapproveModal] = useState(false);
+    const [unapproveReason, setUnapproveReason] = useState('');
+    const [docToUnapprove, setDocToUnapprove] = useState(null);
 
     useEffect(() => {
         fetchDocuments();
@@ -56,7 +60,8 @@ const DocValidation = () => {
                         customer: request.full_name,
                         requestType: formatServiceType(request.service_type),
                         uploaded: calculateTimeAgo(request.created_at),
-                        status: request.status === 'pending' || request.status === 'under_review' ? 'pending' : (request.status === 'rejected' ? 'rejected' : 'approved'),
+                        // Treat any unknown or new statuses as 'pending' for supervisor review.
+                        status: request.status === 'approved' ? 'approved' : (request.status === 'rejected' ? 'rejected' : 'pending'),
                         documentCount: requestDocs.length,
                         documents: requestDocs.map((docMetadata, index) => ({
                             id: `${request.ticket_id}-${index + 1}`,
@@ -82,6 +87,7 @@ const DocValidation = () => {
                     const docGroup = allDocs.find(d => d.requestId === targetRequestId);
                     if (docGroup) {
                         setSelectedDoc(docGroup);
+                        setSelectedDocId(docGroup.id);
                     }
                 }
             }
@@ -143,9 +149,16 @@ const DocValidation = () => {
                 })
             });
 
-            const data = await response.json();
+            let data;
+            try {
+                data = await response.json();
+            } catch (e) {
+                const text = await response.text();
+                console.error('Approve response not JSON:', response.status, text);
+                throw new Error(text || `HTTP ${response.status}`);
+            }
 
-            if (data.success) {
+            if (response.ok && data && data.success) {
                 // Update local state
                 setDocuments(docs => docs.map(d =>
                     d.id === docId ? {
@@ -155,16 +168,18 @@ const DocValidation = () => {
                         approvedAt: new Date().toLocaleTimeString()
                     } : d
                 ));
+                setSelectedDocId(docId);
                 console.log(`Document ${docId} approved and status sent to customer`);
                 alert('Document approved successfully! Customer has been notified.');
                 // Refresh documents
                 fetchDocuments();
             } else {
-                throw new Error(data.error || 'Failed to approve document');
+                console.error('Approve failed', response.status, data);
+                throw new Error(data && data.error ? data.error : `Failed to approve document (HTTP ${response.status})`);
             }
         } catch (error) {
-            console.error('Error approving document:', error);
-            alert('Failed to approve document. Please try again.');
+            console.error('Error approving document:', error && error.stack ? error.stack : error);
+            alert(`Failed to approve document: ${error && error.message ? error.message : String(error)}`);
         }
     };
 
@@ -215,6 +230,58 @@ const DocValidation = () => {
         setShowRejectModal(true);
     };
 
+    const handleUnapprove = async (docId, reason = 'Document unapproved and sent back for review') => {
+        try {
+            const doc = documents.find(d => d.id === docId);
+            if (!doc) return;
+
+            const response = await fetch(API_ENDPOINTS.serviceRequests.unapprove(doc.requestId), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ supervisor_notes: reason })
+            });
+
+            let data;
+            try { data = await response.json(); } catch (e) { const text = await response.text(); throw new Error(text || `HTTP ${response.status}`); }
+
+            if (response.ok && data && data.success) {
+                // show as pending locally so supervisor can take action again
+                setDocuments(docs => docs.map(d => d.id === docId ? { ...d, status: 'pending' } : d));
+                // also update selectedDoc if currently open
+                setSelectedDoc(prev => prev && prev.id === docId ? { ...prev, status: 'pending' } : prev);
+                setSelectedDocId(docId);
+                alert('Document unapproved and returned for further review. Customer notified.');
+                fetchDocuments();
+            } else {
+                console.error('Unapprove failed', response.status, data);
+                throw new Error(data && data.error ? data.error : `Failed to unapprove document (HTTP ${response.status})`);
+            }
+        } catch (error) {
+            console.error('Error unapproving document:', error && error.stack ? error.stack : error);
+            alert(`Failed to unapprove document: ${error && error.message ? error.message : String(error)}`);
+        }
+    };
+
+    const openUnapproveModal = (docId) => {
+        setDocToUnapprove(docId);
+        setUnapproveReason('');
+        setShowUnapproveModal(true);
+    };
+
+    const cancelUnapprove = () => {
+        setShowUnapproveModal(false);
+        setUnapproveReason('');
+        setDocToUnapprove(null);
+    };
+
+    const confirmUnapprove = async () => {
+        if (!docToUnapprove) return;
+        await handleUnapprove(docToUnapprove, unapproveReason || 'Document unapproved by supervisor');
+        setShowUnapproveModal(false);
+        setUnapproveReason('');
+        setDocToUnapprove(null);
+    };
+
     const confirmReject = async () => {
         const finalReason = selectedRejectionReason === 'Custom reason (specify below)'
             ? customRejectionReason
@@ -241,9 +308,16 @@ const DocValidation = () => {
                 })
             });
 
-            const data = await response.json();
+            let data;
+            try {
+                data = await response.json();
+            } catch (e) {
+                const text = await response.text();
+                console.error('Reject response not JSON:', response.status, text);
+                throw new Error(text || `HTTP ${response.status}`);
+            }
 
-            if (data.success) {
+            if (response.ok && data && data.success) {
                 // Update local state
                 setDocuments(docs => docs.map(d =>
                     d.id === docToReject ? {
@@ -254,6 +328,8 @@ const DocValidation = () => {
                         rejectedAt: new Date().toLocaleTimeString()
                     } : d
                 ));
+
+                setSelectedDocId(docToReject);
 
                 console.log(`Document ${docToReject} rejected: ${finalReason}`);
                 alert(`Document rejected successfully!\n\nReason: ${finalReason}\n\nThe customer has been notified.`);
@@ -267,11 +343,12 @@ const DocValidation = () => {
                 // Refresh documents
                 fetchDocuments();
             } else {
-                throw new Error(data.error || 'Failed to reject document');
+                console.error('Reject failed', response.status, data);
+                throw new Error(data && data.error ? data.error : `Failed to reject document (HTTP ${response.status})`);
             }
         } catch (error) {
-            console.error('Error rejecting document:', error);
-            alert('Failed to reject document. Please try again.');
+            console.error('Error rejecting document:', error && error.stack ? error.stack : error);
+            alert(`Failed to reject document: ${error && error.message ? error.message : String(error)}`);
         }
     };
 
@@ -329,12 +406,47 @@ const DocValidation = () => {
         ? documents
         : documents.filter(doc => doc.status === filter);
 
+    // Scroll the selected document list item into view when selected
+    useEffect(() => {
+        if (!selectedDocId) return;
+        const el = document.querySelector(`[data-doc-id="${selectedDocId}"]`);
+        if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [selectedDocId]);
+
     const getStatusColor = (status) => {
         switch (status) {
             case 'approved': return 'bg-green-100 text-green-800';
             case 'rejected': return 'bg-red-100 text-red-800';
             case 'pending': return 'bg-yellow-100 text-yellow-800';
             default: return 'bg-gray-100 text-gray-800';
+        }
+    };
+
+    const getStatusStyle = (status, isSelected, darkMode) => {
+        if (isSelected) return '';
+        switch (status) {
+            case 'approved':
+                return darkMode
+                    ? 'border-green-700 bg-green-900/15 hover:bg-green-900/25'
+                    : 'border-green-300 bg-green-50/60 hover:bg-green-100';
+            case 'rejected':
+                return darkMode
+                    ? 'border-red-700 bg-red-900/15 hover:bg-red-900/25'
+                    : 'border-red-300 bg-red-50/60 hover:bg-red-100';
+            default:
+                return darkMode
+                    ? 'bg-[#141b2d] border-gray-700 hover:bg-[#0f1419]'
+                    : 'bg-white border-gray-200 hover:bg-gray-50';
+        }
+    };
+
+    const getStatusIcon = (status) => {
+        switch (status) {
+            case 'approved': return '✓';
+            case 'rejected': return '✗';
+            default: return null;
         }
     };
 
@@ -389,12 +501,21 @@ const DocValidation = () => {
                                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
                                     {filteredDocs.map(doc => (
                                         <div key={doc.id}
-                                            className={`p-4 border rounded-lg cursor-pointer ${darkMode ? 'bg-[#141b2d] border-gray-700 hover:bg-[#0f1419]' : 'bg-white border-gray-200 hover:bg-gray-50'} ${selectedDoc?.id === doc.id ? (darkMode ? 'border-cyan-400 bg-cyan-400/10' : 'border-blue-500 bg-blue-50') : ''}`}
-                                            onClick={() => setSelectedDoc(doc)}
+                                            data-doc-id={doc.id}
+                                            className={`relative p-4 border rounded-lg cursor-pointer transition-all duration-200 ${getStatusStyle(doc.status, selectedDocId === doc.id, darkMode)} ${selectedDocId === doc.id ? (darkMode ? 'border-cyan-400 bg-gradient-to-r from-cyan-400/15 to-cyan-400/5 shadow-lg shadow-cyan-400/10 ring-2 ring-cyan-400/30' : 'border-blue-500 bg-gradient-to-r from-blue-100 to-white shadow-lg shadow-blue-200 ring-2 ring-blue-300') : ''}`}
+                                            onClick={() => { setSelectedDoc(doc); setSelectedDocId(doc.id); }}
                                         >
+                                            <div className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-lg ${selectedDocId === doc.id ? (darkMode ? 'bg-cyan-400' : 'bg-blue-500') : doc.status === 'approved' ? (darkMode ? 'bg-green-500' : 'bg-green-500') : doc.status === 'rejected' ? (darkMode ? 'bg-red-500' : 'bg-red-500') : 'bg-transparent'}`} />
                                             <div className="flex justify-between items-start mb-3">
                                                 <div>
-                                                    <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-800'}`}>{doc.ticketId}</div>
+                                                    <div className={`font-bold flex items-center gap-2 ${selectedDocId === doc.id ? (darkMode ? 'text-cyan-300' : 'text-blue-600') : (darkMode ? 'text-white' : 'text-gray-800')}`}>
+                                                        {getStatusIcon(doc.status) && (
+                                                            <span className={`text-lg ${doc.status === 'approved' ? (darkMode ? 'text-green-400' : 'text-green-600') : (darkMode ? 'text-red-400' : 'text-red-600')}`}>
+                                                                {getStatusIcon(doc.status)}
+                                                            </span>
+                                                        )}
+                                                        {doc.ticketId}
+                                                    </div>
                                                     <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>{doc.documentCount} document{doc.documentCount > 1 ? 's' : ''}</div>
                                                 </div>
                                                 <span className={`px-3 py-1 rounded-full text-xs ${getStatusColor(doc.status)}`}>
@@ -541,9 +662,17 @@ const DocValidation = () => {
                                                 {selectedDoc.status === 'approved' ? '✅ Approved' : '❌ Rejected'}
                                             </div>
                                             {selectedDoc.status === 'approved' ? (
-                                                <div className={`text-sm ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                                                    By: {selectedDoc.approvedBy}<br />
-                                                    At: {selectedDoc.approvedAt}
+                                                <div>
+                                                    <div className={`text-sm ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                                                        By: {selectedDoc.approvedBy}<br />
+                                                        At: {selectedDoc.approvedAt}
+                                                    </div>
+                                                    <button
+                                                        onClick={() => openUnapproveModal(selectedDoc.id)}
+                                                        className={`w-full mt-3 py-2 ${darkMode ? 'bg-yellow-600 hover:bg-yellow-700' : 'bg-yellow-500 hover:bg-yellow-600'} text-white rounded-lg font-semibold flex items-center justify-center text-sm`}
+                                                    >
+                                                        Unapprove Document
+                                                    </button>
                                                 </div>
                                             ) : (
                                                 <div className={`text-sm ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
@@ -660,6 +789,49 @@ const DocValidation = () => {
                             >
                                 <XCircle className="mr-2" size={20} />
                                 Confirm Rejection
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Unapprove Modal */}
+            {showUnapproveModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="p-6 border-b border-gray-200 sticky top-0 bg-white">
+                            <h2 className="text-2xl font-bold text-gray-800 flex items-center">
+                                <XCircle className="mr-3 text-yellow-600" />
+                                Unapprove Document
+                            </h2>
+                            <p className="text-gray-600 mt-2">Confirm unapproving this document and return it to the customer for further review.</p>
+                        </div>
+
+                        <div className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Message to customer (optional)</label>
+                                <textarea
+                                    value={unapproveReason}
+                                    onChange={(e) => setUnapproveReason(e.target.value)}
+                                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                                    rows="4"
+                                    placeholder="Explain why the documents were unapproved and what needs to be corrected..."
+                                />
+                            </div>
+                        </div>
+
+                        <div className="p-6 border-t border-gray-200 flex gap-3 sticky bottom-0 bg-white">
+                            <button
+                                onClick={cancelUnapprove}
+                                className="flex-1 py-3 px-4 border-2 border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-bold transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmUnapprove}
+                                className="flex-1 py-3 px-4 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 font-bold transition-colors flex items-center justify-center"
+                            >
+                                Confirm Unapprove
                             </button>
                         </div>
                     </div>

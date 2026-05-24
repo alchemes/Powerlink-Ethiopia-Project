@@ -18,6 +18,7 @@ export const API_ENDPOINTS = {
     pending: `${API_BASE_URL}/api/service-requests/pending`,
     byUser: (userId) => `${API_BASE_URL}/api/service-requests/user/${userId}`,
     approve: (requestId) => `${API_BASE_URL}/api/service-requests/${requestId}/approve`,
+    unapprove: (requestId) => `${API_BASE_URL}/api/service-requests/${requestId}/unapprove`,
     reject: (requestId) => `${API_BASE_URL}/api/service-requests/${requestId}/reject`,
   },
   

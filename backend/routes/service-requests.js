@@ -33,6 +33,20 @@ let tableReadyPromise = (async () => {
   }
 })();
 
+// Map legacy enum/status values (PascalCase) to frontend expected lowercase statuses
+const mapLegacyStatus = (status) => {
+  if (!status && status !== '') return status;
+  const s = String(status).trim();
+  const lower = s.toLowerCase();
+  if (lower === 'pending') return 'pending';
+  if (lower === 'validating') return 'under_review';
+  if (lower === 'assigned') return 'approved'; // legacy Assigned -> frontend 'approved'
+  if (lower === 'inprogress' || lower === 'in progress') return 'in_progress';
+  if (lower === 'resolved' || lower === 'completed') return 'completed';
+  if (lower === 'rejected') return 'rejected';
+  return lower;
+};
+
 // Helper: fetch documents for a legacy service request
 async function getDocumentsForLegacy(ticketId, originalTicketId) {
   try {
@@ -75,12 +89,12 @@ router.get('/', async (req, res) => {
         kebele: desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: desc.documents || [],
-        status: row.status,
+        status: mapLegacyStatus(row.status),
         priority: row.priority,
         assigned_to: row.technicianid || row.technicianID,
         supervisor_notes: null,
         created_at: row.submissiondate || row.created_at,
-        updated_at: row.submissiondate || row.created_at
+        updated_at: desc.updatedAt || row.submissiondate || row.created_at
       };
     };
 
@@ -160,12 +174,12 @@ router.get('/', async (req, res) => {
         kebele: desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
-        status: row.status,
+        status: mapLegacyStatus(row.status),
         priority: row.priority,
         assigned_to: row.technicianid || row.technicianID,
         supervisor_notes: null,
         created_at: row.submissiondate || row.created_at,
-        updated_at: row.submissiondate || row.created_at
+        updated_at: desc.updatedAt || row.submissiondate || row.created_at
       };
       if (requester) {
         mappedRow.requested_by_id = requester.id;
@@ -204,7 +218,7 @@ router.get('/pending', async (req, res) => {
         kebele: desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: desc.documents || [],
-        status: row.status,
+        status: mapLegacyStatus(row.status),
         priority: row.priority,
         created_at: row.submissiondate || row.submissionDate
       };
@@ -338,11 +352,12 @@ router.get('/user/:userId', async (req, res) => {
         kebele: desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
-        status: r.status,
+        status: mapLegacyStatus(r.status),
         priority: r.priority,
         assigned_to: r.technicianid,
         supervisor_notes: null,
-        created_at: r.created_at
+        created_at: r.created_at,
+        updated_at: desc.updatedAt || r.created_at
       };
     }));
     console.log('Query result:', mapped.length, 'tickets found');
@@ -410,7 +425,7 @@ router.get('/:id', async (req, res) => {
       kebele: desc.kebele || null,
       full_address: desc.fullAddress || null,
       documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
-      status: row.status,
+      status: mapLegacyStatus(row.status),
       priority: row.priority,
       assigned_to: row.technicianid || row.technicianID,
       supervisor_notes: null,
@@ -613,7 +628,7 @@ router.patch('/:id', async (req, res) => {
     // legacy: update ServiceRequest (ticketID)
     // If supervisor_notes provided, merge into description JSON
     let desc = {};
-    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE ticketid = $1', [id]);
     if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
     try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
     if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
@@ -627,7 +642,7 @@ router.patch('/:id', async (req, res) => {
         technicianID = COALESCE($4, technicianID),
         description = $5,
         submissionDate = CURRENT_TIMESTAMP
-      WHERE "ticketID" = $3
+      WHERE ticketid = $3
       RETURNING *
     `, [status, priority, id, assigned_to, updatedDescription]);
 
@@ -650,6 +665,9 @@ router.post('/:id/approve', async (req, res) => {
     const { supervisor_notes } = req.body;
 
     if (dbTableVariant === 'new') {
+      // validate id is numeric (primary key) and use integer param to avoid type issues
+      const idInt = parseInt(id, 10);
+      if (isNaN(idInt)) return res.status(400).json({ success: false, error: 'Invalid service request id for update' });
       const result = await pool.query(`
         UPDATE service_requests
         SET
@@ -658,30 +676,32 @@ router.post('/:id/approve', async (req, res) => {
           updated_at = CURRENT_TIMESTAMP
         WHERE id = $2
         RETURNING *
-      `, [supervisor_notes, id]);
+      `, [supervisor_notes, idInt]);
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
       return res.json({ success: true, message: 'Service request approved', request: result.rows[0] });
     }
 
     // legacy: merge supervisor_notes into description and set status
-    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE ticketid = $1', [id]);
     if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
     let desc = {};
     try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
     if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    // store an explicit updated timestamp inside the description JSON so we don't overwrite submissionDate
+    desc.updatedAt = new Date().toISOString();
     const updatedDescription = JSON.stringify(desc);
     const result = await pool.query(`
       UPDATE "ServiceRequest"
-      SET status = 'Assigned', description = $1, submissionDate = CURRENT_TIMESTAMP
-      WHERE "ticketID" = $2
+      SET status = 'Assigned', description = $1
+      WHERE ticketid = $2
       RETURNING *
     `, [updatedDescription, id]);
     res.json({ success: true, message: 'Service request approved', request: result.rows[0] });
   } catch (error) {
-    console.error('Error approving service request:', error);
+    console.error('Error approving service request:', error && error.stack ? error.stack : error);
     res.status(500).json({
       success: false,
-      error: 'Failed to approve service request'
+      error: error && error.message ? error.message : 'Failed to approve service request'
     });
   }
 });
@@ -695,6 +715,9 @@ router.post('/:id/reject', async (req, res) => {
     const { supervisor_notes } = req.body;
 
     if (dbTableVariant === 'new') {
+      // validate id is numeric and use integer param
+      const idInt = parseInt(id, 10);
+      if (isNaN(idInt)) return res.status(400).json({ success: false, error: 'Invalid service request id for update' });
       const result = await pool.query(`
         UPDATE service_requests
         SET
@@ -703,31 +726,78 @@ router.post('/:id/reject', async (req, res) => {
           updated_at = CURRENT_TIMESTAMP
         WHERE id = $2
         RETURNING *
-      `, [supervisor_notes, id]);
+      `, [supervisor_notes, idInt]);
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
       return res.json({ success: true, message: 'Service request rejected', request: result.rows[0] });
     }
 
     // legacy: merge supervisor_notes into description and set status
-    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE "ticketID" = $1', [id]);
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE ticketid = $1', [id]);
     if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
     let desc = {};
     try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
     if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    // record updated timestamp in description JSON
+    desc.updatedAt = new Date().toISOString();
     const updatedDescription = JSON.stringify(desc);
     const result = await pool.query(`
       UPDATE "ServiceRequest"
-      SET status = 'Rejected', description = $1, submissionDate = CURRENT_TIMESTAMP
-      WHERE "ticketID" = $2
+      SET status = 'Rejected', description = $1
+      WHERE ticketid = $2
       RETURNING *
     `, [updatedDescription, id]);
     res.json({ success: true, message: 'Service request rejected', request: result.rows[0] });
   } catch (error) {
-    console.error('Error rejecting service request:', error);
+    console.error('Error rejecting service request:', error && error.stack ? error.stack : error);
     res.status(500).json({
       success: false,
-      error: 'Failed to reject service request'
+      error: error && error.message ? error.message : 'Failed to reject service request'
     });
+  }
+});
+
+// Unapprove service request (move back to under review)
+router.post('/:id/unapprove', async (req, res) => {
+  try {
+    await tableReadyPromise;
+    if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
+    const { id } = req.params;
+    const { supervisor_notes } = req.body;
+
+    if (dbTableVariant === 'new') {
+      const idInt = parseInt(id, 10);
+      if (isNaN(idInt)) return res.status(400).json({ success: false, error: 'Invalid service request id for update' });
+      const result = await pool.query(`
+        UPDATE service_requests
+        SET
+          status = 'under_review',
+          supervisor_notes = COALESCE($1, supervisor_notes),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2
+        RETURNING *
+      `, [supervisor_notes || 'Marked as under review by supervisor', idInt]);
+      if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      return res.json({ success: true, message: 'Service request unapproved (moved to under review)', request: result.rows[0] });
+    }
+
+    // legacy: merge supervisor_notes into description and set status back to Validating
+    const existing = await pool.query('SELECT description FROM "ServiceRequest" WHERE ticketid = $1', [id]);
+    if (existing.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+    let desc = {};
+    try { desc = existing.rows[0].description ? JSON.parse(existing.rows[0].description) : {}; } catch (e) { desc = {}; }
+    if (supervisor_notes) desc.supervisorNotes = supervisor_notes;
+    desc.updatedAt = new Date().toISOString();
+    const updatedDescription = JSON.stringify(desc);
+    const result = await pool.query(`
+      UPDATE "ServiceRequest"
+      SET status = 'Validating', description = $1
+      WHERE ticketid = $2
+      RETURNING *
+    `, [updatedDescription, id]);
+    res.json({ success: true, message: 'Service request unapproved (legacy updated)', request: result.rows[0] });
+  } catch (error) {
+    console.error('Error unapproving service request:', error && error.stack ? error.stack : error);
+    res.status(500).json({ success: false, error: error && error.message ? error.message : 'Failed to unapprove service request' });
   }
 });
 
