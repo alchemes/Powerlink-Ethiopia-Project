@@ -9,6 +9,7 @@ CREATE TABLE announcement1 (
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    start_at TIMESTAMP NULL,
     expires_at TIMESTAMP NULL
 );
 

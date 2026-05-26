@@ -233,6 +233,30 @@ router.patch('/:id/status', async (req, res) => {
     }
 
     if (assignedTo !== undefined) {
+      // Require supervisorUserId in body to authorize assignment
+      const supervisorUserId = req.body.supervisorUserId;
+      if (!supervisorUserId) {
+        return res.status(400).json({ success: false, error: 'supervisorUserId is required to assign a technician' });
+      }
+
+      // Check that the technician belongs to the supervisor by overlapping workZones
+      try {
+        const check = await pool.query(
+          `SELECT 1 FROM public.technician_profiles tp
+           WHERE tp."userID" = $1
+             AND tp."workZones" && (
+               SELECT sp."workZones" FROM public.supervisor_profiles sp WHERE sp."userID" = $2
+             ) LIMIT 1`,
+          [assignedTo, supervisorUserId]
+        );
+        if (check.rows.length === 0) {
+          return res.status(403).json({ success: false, error: 'Technician not in your work zones' });
+        }
+      } catch (err) {
+        console.error('Error checking technician workZones:', err);
+        return res.status(500).json({ success: false, error: 'Failed to verify technician assignment' });
+      }
+
       updates.push(`assigned_to = $${paramCount}`);
       params.push(assignedTo);
       paramCount++;

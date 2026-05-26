@@ -84,10 +84,13 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/outages', require('./routes/outages'));
 app.use('/api/service-requests', require('./routes/service-requests'));
 app.use('/api/uploads', require('./routes/uploads'));
+app.use('/api/chat', require('./routes/chat'));
 
 // Server-Sent Events endpoint for service-requests (supervisor clients can subscribe)
 const sse = require('./sse');
 app.get('/api/events/service-requests', (req, res) => sse.addClient(req, res));
+// SSE endpoint for chat events
+app.get('/api/events/chat', (req, res) => sse.addClient(req, res));
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
