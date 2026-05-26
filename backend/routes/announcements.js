@@ -13,10 +13,14 @@ router.get('/', async (req, res) => {
         content, 
         type, 
         priority,
+        is_active,
         created_at,
+        updated_at,
+        start_at,
         expires_at
       FROM announcement1 
-      WHERE is_active = true 
+      WHERE is_active = true
+        AND (start_at IS NULL OR start_at <= NOW())
         AND (expires_at IS NULL OR expires_at > NOW())
       ORDER BY priority DESC, created_at DESC
       LIMIT 10
@@ -48,6 +52,7 @@ router.get('/admin', async (req, res) => {
         a.is_active,
         a.created_at,
         a.updated_at,
+        a.start_at,
         a.expires_at,
         u.username as created_by_username
       FROM announcement1 a
@@ -71,7 +76,7 @@ router.get('/admin', async (req, res) => {
 // Create new announcement (admin only)
 router.post('/', async (req, res) => {
   try {
-    const { title, content, type = 'info', priority = 1, expires_at, created_by } = req.body;
+    const { title, content, type = 'info', priority = 1, expires_at, created_by, start_date, start_time, start_at, is_active } = req.body;
 
     // Validate required fields
     if (!title || !content) {
@@ -81,11 +86,17 @@ router.post('/', async (req, res) => {
       });
     }
 
+    // Construct start_at if start_date and start_time provided
+    let startAtVal = null;
+    if (start_at) startAtVal = start_at;
+    else if (start_date && start_time) startAtVal = `${start_date}T${start_time}`;
+    else if (start_date) startAtVal = `${start_date}T00:00:00`;
+
     const result = await pool.query(`
-      INSERT INTO announcement1 (title, content, type, priority, expires_at, created_by)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO announcement1 (title, content, type, priority, start_at, expires_at, is_active, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, true), $8)
       RETURNING *
-    `, [title, content, type, priority, expires_at || null, created_by || null]);
+    `, [title, content, type, priority, startAtVal || null, expires_at || null, is_active, created_by || null]);
 
     res.status(201).json({
       success: true,
@@ -105,7 +116,12 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, content, type, priority, is_active, expires_at } = req.body;
+    const { title, content, type, priority, is_active, expires_at, start_date, start_time, start_at } = req.body;
+
+    let startAtVal = null;
+    if (start_at) startAtVal = start_at;
+    else if (start_date && start_time) startAtVal = `${start_date}T${start_time}`;
+    else if (start_date) startAtVal = `${start_date}T00:00:00`;
 
     const result = await pool.query(`
       UPDATE announcement1 
@@ -115,11 +131,12 @@ router.put('/:id', async (req, res) => {
         type = COALESCE($3, type),
         priority = COALESCE($4, priority),
         is_active = COALESCE($5, is_active),
-        expires_at = $6,
+        start_at = COALESCE($6, start_at),
+        expires_at = $7,
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $7
+      WHERE id = $8
       RETURNING *
-    `, [title, content, type, priority, is_active, expires_at, id]);
+    `, [title, content, type, priority, is_active, startAtVal, expires_at, id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ 

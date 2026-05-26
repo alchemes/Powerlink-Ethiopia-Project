@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS public.technician_profiles (
     "firstName" character varying(50),
     "lastName" character varying(50),
     "employeeID" character varying(50) NOT NULL,
+    "phoneNumber" character varying(20),
+    "workZones" text[],
+    "schedule" jsonb,
     "specialization" character varying(100),
     "currentLocation" geography(Point,4326),
     "isAvailable" boolean DEFAULT TRUE,
@@ -22,6 +25,11 @@ CREATE TABLE IF NOT EXISTS public.technician_profiles (
 CREATE INDEX IF NOT EXISTS idx_technician_profiles_userid ON public.technician_profiles USING btree ("userID") TABLESPACE pg_default;
 CREATE INDEX IF NOT EXISTS idx_technician_profiles_employeeid ON public.technician_profiles USING btree ("employeeID") TABLESPACE pg_default;
 CREATE INDEX IF NOT EXISTS idx_technician_profiles_isavailable ON public.technician_profiles USING btree ("isAvailable") TABLESPACE pg_default;
+
+-- Ensure new columns exist for existing deployments
+ALTER TABLE public.technician_profiles ADD COLUMN IF NOT EXISTS "phoneNumber" character varying(20);
+ALTER TABLE public.technician_profiles ADD COLUMN IF NOT EXISTS "workZones" text[];
+ALTER TABLE public.technician_profiles ADD COLUMN IF NOT EXISTS "schedule" jsonb;
 
 DO $$
 BEGIN
