@@ -30,7 +30,10 @@ const NoticeAndAlerts = () => {
         message: '',
         type: 'info',
         target: 'all',
-        schedule: ''
+        start_date: '',
+        start_time: '',
+        end_date: '',
+        is_active: true
     });
 
     // Fetch notices on mount
@@ -58,12 +61,20 @@ const NoticeAndAlerts = () => {
         e.preventDefault();
         try {
             // Map the notice fields to announcement fields
+            // Build start_at and expires_at from provided fields
+            const startAt = newNotice.start_date ? (newNotice.start_time ? `${newNotice.start_date}T${newNotice.start_time}` : `${newNotice.start_date}T00:00:00`) : null;
+            const expiresAt = newNotice.end_date ? `${newNotice.end_date}T23:59:59` : null;
+
             const announcementData = {
                 title: newNotice.title,
                 content: newNotice.message,
                 type: newNotice.type,
                 priority: newNotice.type === 'error' ? 5 : newNotice.type === 'warning' ? 4 : 3,
-                expires_at: newNotice.schedule || null,
+                start_date: newNotice.start_date || null,
+                start_time: newNotice.start_time || null,
+                start_at: startAt,
+                expires_at: expiresAt,
+                is_active: !!newNotice.is_active,
                 created_by: 1
             };
 
@@ -73,7 +84,7 @@ const NoticeAndAlerts = () => {
                 
                 if (response.data.success) {
                     fetchNotices();
-                    setNewNotice({ title: '', message: '', type: 'info', target: 'all', schedule: '' });
+                    setNewNotice({ title: '', message: '', type: 'info', target: 'all', start_date: '', start_time: '', end_date: '', is_active: true });
                     setShowForm(false);
                     setEditingNotice(null);
                     alert('Notice updated successfully!');
@@ -86,7 +97,7 @@ const NoticeAndAlerts = () => {
                 
                 if (response.data.success) {
                     fetchNotices();
-                    setNewNotice({ title: '', message: '', type: 'info', target: 'all', schedule: '' });
+                    setNewNotice({ title: '', message: '', type: 'info', target: 'all', start_date: '', start_time: '', end_date: '', is_active: true });
                     setShowForm(false);
                     alert('Notice created successfully!');
                 } else {
@@ -101,12 +112,29 @@ const NoticeAndAlerts = () => {
 
     const handleEditNotice = (notice) => {
         setEditingNotice(notice);
+        // populate start and end fields
+        let start_date = '';
+        let start_time = '';
+        if (notice.start_at) {
+            const d = new Date(notice.start_at);
+            start_date = d.toISOString().slice(0,10);
+            start_time = d.toISOString().slice(11,16);
+        }
+        let end_date = '';
+        if (notice.expires_at) {
+            const ed = new Date(notice.expires_at);
+            end_date = ed.toISOString().slice(0,10);
+        }
+
         setNewNotice({
             title: notice.title,
             message: notice.content,
             type: notice.type,
             target: 'all',
-            schedule: notice.expires_at ? new Date(notice.expires_at).toISOString().slice(0, 16) : ''
+            start_date,
+            start_time,
+            end_date,
+            is_active: notice.is_active === undefined ? true : !!notice.is_active
         });
         setShowForm(true);
     };
@@ -114,7 +142,7 @@ const NoticeAndAlerts = () => {
     const handleCancelEdit = () => {
         setShowForm(false);
         setEditingNotice(null);
-        setNewNotice({ title: '', message: '', type: 'info', target: 'all', schedule: '' });
+        setNewNotice({ title: '', message: '', type: 'info', target: 'all', start_date: '', start_time: '', end_date: '', is_active: true });
     };
 
     const handleDeleteNotice = async (id) => {
@@ -234,21 +262,52 @@ const NoticeAndAlerts = () => {
                                         <option value="all">All Users</option>
                                         <option value="customers">Customers Only</option>
                                         <option value="special">Special Customers</option>
-                                        <option value="specific">Specific Area</option>
                                     </select>
                                 </div>
                             </div>
 
+                            <div className="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label className={`block mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Start Date</label>
+                                    <input
+                                        type="date"
+                                        value={newNotice.start_date}
+                                        onChange={(e) => setNewNotice({ ...newNotice, start_date: e.target.value })}
+                                        className={`w-full p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={`block mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Start Time</label>
+                                    <input
+                                        type="time"
+                                        value={newNotice.start_time}
+                                        onChange={(e) => setNewNotice({ ...newNotice, start_time: e.target.value })}
+                                        className={`w-full p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className={`block mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>End Date (expires)</label>
+                                    <input
+                                        type="date"
+                                        value={newNotice.end_date}
+                                        onChange={(e) => setNewNotice({ ...newNotice, end_date: e.target.value })}
+                                        className={`w-full p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                    />
+                                </div>
+                            </div>
+
                             <div>
-                                <label className={`block mb-2 flex items-center ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                                    <Calendar className="mr-2" size={18} /> Schedule (Optional)
-                                </label>
-                                <input
-                                    type="datetime-local"
-                                    value={newNotice.schedule}
-                                    onChange={(e) => setNewNotice({ ...newNotice, schedule: e.target.value })}
-                                    className={`w-full p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
-                                />
+                                <label className={`block mb-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>Status</label>
+                                <select
+                                    value={newNotice.is_active ? 'active' : 'inactive'}
+                                    onChange={(e) => setNewNotice({ ...newNotice, is_active: e.target.value === 'active' })}
+                                    className={`w-48 p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                >
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
                             </div>
 
                             <div className="flex justify-end space-x-3">
@@ -318,13 +377,21 @@ const NoticeAndAlerts = () => {
                                             </span>
                                             <span className="flex items-center">
                                                 <Calendar size={14} className="mr-1" />
-                                                {new Date(notice.created_at).toLocaleDateString()}
+                                                {notice.start_at ? new Date(notice.start_at).toLocaleString() : new Date(notice.created_at).toLocaleDateString()}
                                             </span>
                                         </div>
-                                        <span className="flex items-center">
-                                            <Clock size={14} className="mr-1" />
-                                            {notice.is_active ? 'Active' : 'Inactive'}
-                                        </span>
+                                            <div className="flex items-center space-x-3">
+                                                <span className="flex items-center">
+                                                    <Clock size={14} className="mr-1" />
+                                                    {notice.is_active ? 'Active' : 'Inactive'}
+                                                </span>
+                                                {notice.expires_at && (
+                                                    <span className="flex items-center">
+                                                        <Calendar size={14} className="mr-1" />
+                                                        Expires: {new Date(notice.expires_at).toLocaleString()}
+                                                    </span>
+                                                )}
+                                            </div>
                                     </div>
                                 </div>
                             ))}

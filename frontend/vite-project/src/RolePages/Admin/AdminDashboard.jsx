@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Download, Users, Server, Wrench, AlertTriangle } from 'lucide-react';
 import {
@@ -17,70 +17,90 @@ import {
 const AdminDashboard = () => {
     const { darkMode } = useOutletContext();
     
-    // Stats data
-    const stats = [
-        { 
-            icon: <Users size={24} />, 
-            label: 'Total Users', 
-            value: '1,245', 
-            change: '+12%',
-            percentage: 75
-        },
-        { 
-            icon: <Wrench size={24} />, 
-            label: 'Service Requests', 
-            value: '342', 
-            change: '+8%',
-            percentage: 65
-        },
-        { 
-            icon: <AlertTriangle size={24} />, 
-            label: 'Active Outages', 
-            value: '23', 
-            change: '-15%',
-            percentage: 50
-        },
-        { 
-            icon: <Server size={24} />, 
-            label: 'System Uptime', 
-            value: '99.8%', 
-            change: '+0.2%',
-            percentage: 99
-        },
-    ];
+    const [loading, setLoading] = useState(true);
+    const [users, setUsers] = useState([]);
+    const [serviceRequests, setServiceRequests] = useState([]);
+    const [outages, setOutages] = useState([]);
+    const [stats, setStats] = useState([
+        { icon: <Users size={24} />, label: 'Total Users', value: '—', change: '', percentage: 0 },
+        { icon: <Wrench size={24} />, label: 'Service Requests', value: '—', change: '', percentage: 0 },
+        { icon: <AlertTriangle size={24} />, label: 'Active Outages', value: '—', change: '', percentage: 0 },
+        { icon: <Server size={24} />, label: 'System Uptime', value: '—', change: '', percentage: 0 },
+    ]);
 
-    // Service requests chart data
-    const serviceRequestsData = [
-        { month: 'Jan', pending: 45, inProgress: 32, completed: 78 },
-        { month: 'Feb', pending: 52, inProgress: 38, completed: 85 },
-        { month: 'Mar', pending: 48, inProgress: 42, completed: 92 },
-        { month: 'Apr', pending: 55, inProgress: 45, completed: 88 },
-        { month: 'May', pending: 60, inProgress: 50, completed: 95 },
-        { month: 'Jun', pending: 58, inProgress: 48, completed: 102 },
-        { month: 'Jul', pending: 62, inProgress: 52, completed: 98 },
-        { month: 'Aug', pending: 65, inProgress: 55, completed: 105 },
-        { month: 'Sep', pending: 70, inProgress: 58, completed: 110 },
-        { month: 'Oct', pending: 68, inProgress: 60, completed: 115 },
-        { month: 'Nov', pending: 72, inProgress: 62, completed: 120 },
-        { month: 'Dec', pending: 75, inProgress: 65, completed: 125 },
-    ];
+    const [serviceRequestsData, setServiceRequestsData] = useState([]);
 
-    // User registration by role
-    const usersByRoleData = [
-        { role: 'Customer', count: 850 },
-        { role: 'Technician', count: 45 },
-        { role: 'Supervisor', count: 12 },
-        { role: 'Admin', count: 8 },
-    ];
+    const [usersByRoleData, setUsersByRoleData] = useState([]);
 
-    // Recent service requests
-    const recentRequests = [
-        { id: 'SRV-1234', customer: 'John Doe', type: 'New Connection', status: 'Pending', date: '2026-05-01' },
-        { id: 'SRV-1235', customer: 'Jane Smith', type: 'Repair', status: 'In Progress', date: '2026-05-01' },
-        { id: 'SRV-1236', customer: 'Bob Johnson', type: 'Relocation', status: 'Completed', date: '2026-04-30' },
-        { id: 'SRV-1237', customer: 'Alice Brown', type: 'Urgent Repair', status: 'In Progress', date: '2026-05-02' },
-        { id: 'SRV-1238', customer: 'Charlie Wilson', type: 'New Connection', status: 'Pending', date: '2026-05-02' },
-    ];
+    const [recentRequests, setRecentRequests] = useState([]);
+
+    useEffect(() => {
+        async function loadDashboard() {
+            setLoading(true);
+            try {
+                const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+                // Fetch users, service requests, outages in parallel
+                const [uRes, sRes, oRes] = await Promise.all([
+                    fetch(`${API_BASE}/api/users`),
+                    fetch(`${API_BASE}/api/service-requests`),
+                    fetch(`${API_BASE}/api/outages`)
+                ]);
+
+                const uJson = await uRes.json().catch(() => ({}));
+                const sJson = await sRes.json().catch(() => ({}));
+                const oJson = await oRes.json().catch(() => ({}));
+
+                const usersList = Array.isArray(uJson.users) ? uJson.users : (uJson.users || uJson || []);
+                const requestsList = Array.isArray(sJson.requests) ? sJson.requests : (sJson.requests || sJson || []);
+                const outagesList = Array.isArray(oJson.outages) ? oJson.outages : (oJson.outages || oJson || []);
+
+                setUsers(usersList);
+                setServiceRequests(requestsList);
+                setOutages(outagesList);
+
+                // Build stats
+                const totalUsers = usersList.length || 0;
+                const totalRequests = requestsList.length || 0;
+                const activeOutages = outagesList.length || 0;
+
+                setStats(prev => [
+                    { ...prev[0], value: totalUsers.toLocaleString(), change: '', percentage: Math.min(100, Math.round((totalUsers / Math.max(1, totalUsers + 100)) * 100)) },
+                    { ...prev[1], value: totalRequests.toLocaleString(), change: '', percentage: Math.min(100, Math.round((totalRequests / Math.max(1, totalRequests + 100)) * 100)) },
+                    { ...prev[2], value: activeOutages.toLocaleString(), change: '', percentage: Math.min(100, Math.round((activeOutages / Math.max(1, activeOutages + 10)) * 100)) },
+                    { ...prev[3], value: '99.8%', change: '', percentage: 99 }
+                ]);
+
+                // Prepare users by role
+                const roleCounts = {};
+                usersList.forEach(u => { const r = (u.role || 'customer').charAt(0).toUpperCase() + (u.role || 'customer').slice(1); roleCounts[r] = (roleCounts[r] || 0) + 1; });
+                setUsersByRoleData(Object.keys(roleCounts).map(k => ({ role: k, count: roleCounts[k] })));
+
+                // Prepare simple requests chart: aggregate by status
+                const statusCounts = { pending: 0, in_progress: 0, completed: 0 };
+                requestsList.forEach(r => { const s = (r.status || '').toLowerCase(); if (s.includes('pending')) statusCounts.pending++; else if (s.includes('in_progress') || s.includes('in progress') || s === 'approved' || s === 'assigned') statusCounts.in_progress++; else if (s.includes('completed') || s.includes('resolved')) statusCounts.completed++; });
+                setServiceRequestsData([
+                    { label: 'Pending', count: statusCounts.pending },
+                    { label: 'In Progress', count: statusCounts.in_progress },
+                    { label: 'Completed', count: statusCounts.completed }
+                ]);
+
+                // Recent requests (most recent 5)
+                const recent = (requestsList || []).slice(0, 5).map(r => {
+                    const rawStatus = (r.status || '').toString();
+                    const statusReadable = rawStatus ? rawStatus.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : '';
+                    return { id: r.ticket_id || r.id, customer: r.requested_by_name || r.full_name || (r.requested_by_email || ''), type: r.service_type || r.request_type || '', status: statusReadable, date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : '' };
+                });
+                setRecentRequests(recent);
+
+            } catch (err) {
+                console.error('Failed to load dashboard data', err);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        loadDashboard();
+    }, []);
 
     return (
         <div>
@@ -136,30 +156,20 @@ const AdminDashboard = () => {
                     <div className="flex justify-between items-center mb-6">
                         <div>
                             <h2 className={`text-lg font-bold mb-1 ${darkMode ? 'text-white' : 'text-gray-900'}`}>Service Requests Overview</h2>
-                            <div className={`text-2xl font-bold ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>342 Total Requests</div>
+                            <div className={`text-2xl font-bold ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>{stats[1] ? stats[1].value : '—'} Total Requests</div>
                         </div>
                         <button className={`${darkMode ? 'text-cyan-400 hover:text-cyan-300' : 'text-blue-600 hover:text-blue-700'}`}>
                             <Download size={20} />
                         </button>
                     </div>
                     <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={serviceRequestsData}>
+                        <RechartsBarChart data={serviceRequestsData}>
                             <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? "#2d3748" : "#e5e7eb"} />
-                            <XAxis dataKey="month" stroke={darkMode ? "#64748b" : "#9ca3af"} tick={{ fontSize: 12 }} />
+                            <XAxis dataKey="label" stroke={darkMode ? "#64748b" : "#9ca3af"} tick={{ fontSize: 12 }} />
                             <YAxis stroke={darkMode ? "#64748b" : "#9ca3af"} />
-                            <Tooltip 
-                                contentStyle={{ 
-                                    backgroundColor: darkMode ? '#1f2a40' : '#ffffff', 
-                                    border: 'none', 
-                                    borderRadius: '8px',
-                                    color: darkMode ? '#ffffff' : '#000000'
-                                }}
-                            />
-                            <Legend />
-                            <Line type="monotone" dataKey="pending" stroke="#f59e0b" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="inProgress" stroke="#8b5cf6" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="completed" stroke="#10b981" strokeWidth={2} dot={false} />
-                        </LineChart>
+                            <Tooltip contentStyle={{ backgroundColor: darkMode ? '#1f2a40' : '#ffffff', border: 'none', borderRadius: '8px', color: darkMode ? '#ffffff' : '#000000' }} />
+                            <Bar dataKey="count" fill={darkMode ? '#06b6d4' : '#3b82f6'} radius={[6,6,0,0]} />
+                        </RechartsBarChart>
                     </ResponsiveContainer>
                 </div>
 
@@ -254,34 +264,17 @@ const AdminDashboard = () => {
                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-md'} rounded-lg p-6 border`}>
                     <h2 className={`text-lg font-bold mb-6 ${darkMode ? 'text-white' : 'text-gray-900'}`}>Active Outages</h2>
                     <div className="space-y-3">
-                        <div className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
-                            <div>
-                                <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>Zone A - Downtown</div>
-                                <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Reported 2 hours ago</div>
+                        {outages && outages.length > 0 ? outages.slice(0,5).map((o) => (
+                            <div key={o.id} className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
+                                <div>
+                                    <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{o.title || o.address || `Outage ${o.id}`}</div>
+                                    <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>{o.created_at ? new Date(o.created_at).toLocaleString() : ''}</div>
+                                </div>
+                                <div className={`text-xs font-bold ${o.urgency && o.urgency.toLowerCase() === 'critical' ? 'text-red-500' : o.urgency && o.urgency.toLowerCase() === 'medium' ? 'text-yellow-500' : o.urgency && o.urgency.toLowerCase() === 'high' ? 'text-orange-500' : 'text-green-500'}`}>{(o.urgency || o.status || '').toUpperCase()}</div>
                             </div>
-                            <div className="text-red-500 text-xs font-bold">CRITICAL</div>
-                        </div>
-                        <div className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
-                            <div>
-                                <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>Zone B - Industrial</div>
-                                <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Reported 5 hours ago</div>
-                            </div>
-                            <div className="text-yellow-500 text-xs font-bold">MEDIUM</div>
-                        </div>
-                        <div className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
-                            <div>
-                                <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>Zone C - Residential</div>
-                                <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Reported 1 hour ago</div>
-                            </div>
-                            <div className="text-orange-500 text-xs font-bold">HIGH</div>
-                        </div>
-                        <div className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
-                            <div>
-                                <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>Zone D - Suburbs</div>
-                                <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Reported 30 min ago</div>
-                            </div>
-                            <div className="text-green-500 text-xs font-bold">LOW</div>
-                        </div>
+                        )) : (
+                            <div className={`p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>No active outages</div>
+                        )}
                     </div>
                 </div>
             </div>
