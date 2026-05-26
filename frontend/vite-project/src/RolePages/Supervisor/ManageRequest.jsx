@@ -27,6 +27,7 @@ const ManageRequest = () => {
     const [selectedRequest, setSelectedRequest] = useState(null);
     const [assignedTech, setAssignedTech] = useState({});
     const [requests, setRequests] = useState([]);
+    const [availableTechs, setAvailableTechs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filterServiceType, setFilterServiceType] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
@@ -48,6 +49,17 @@ const ManageRequest = () => {
         };
         // Refresh every 30 seconds
         const interval = setInterval(fetchRequests, 30000);
+        // fetch available technicians for this supervisor (if logged in)
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const currentUserId = user && (user.userID || user.id || user.ID);
+        if (currentUserId) {
+            fetch(`${API_BASE_URL}/api/users/supervisors/${currentUserId}/technicians`)
+                .then(r => r.json())
+                .then(d => {
+                    if (d && d.success) setAvailableTechs(d.technicians || []);
+                })
+                .catch(err => console.error('Failed to fetch supervisor technicians', err));
+        }
         return () => clearInterval(interval);
     }, []);
 
@@ -133,13 +145,15 @@ const ManageRequest = () => {
         return matchesSearch && matchesType;
     });
 
-    // Available technicians
-    const technicians = [
-        { id: 'T-023', name: 'Michael T.', skills: ['Outage Repair', 'Line Work'], status: 'available', zone: 'Bole' },
-        { id: 'T-045', name: 'Samuel K.', skills: ['Meter Installation'], status: 'available', zone: 'Megenagna' },
-        { id: 'T-067', name: 'David M.', skills: ['Transformer Repair'], status: 'busy', zone: 'Kirkos' },
-        { id: 'T-089', name: 'John A.', skills: ['Emergency Response'], status: 'available', zone: 'Addis Central' },
-    ];
+    // Available technicians (fetched for this supervisor)
+    const technicians = availableTechs.map(t => ({
+        id: t.profileID,
+        userID: t.userID,
+        name: `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.employeeID,
+        skills: [],
+        status: t.isAvailable ? 'available' : 'busy',
+        zone: (t.workZones && t.workZones[0]) || ''
+    }));
 
     const timeSlots = [
         '08:00 - 10:00', '10:00 - 12:00', '12:00 - 14:00',
@@ -149,13 +163,31 @@ const ManageRequest = () => {
     const handleAssign = (requestId, techId, timeSlot) => {
         setAssignedTech({ ...assignedTech, [requestId]: { techId, timeSlot } });
 
-        // Update request status
-        setRequests(requests.map(req =>
-            req.id === requestId ? { ...req, status: 'assigned' } : req
-        ));
+        // perform API assignment
+        (async () => {
+            try {
+                const user = JSON.parse(localStorage.getItem('user') || '{}');
+                const currentUserId = user && (user.userID || user.id || user.ID);
+                const tech = availableTechs.find(t => String(t.profileID) === String(techId) || String(t.profileID) === String(techId));
+                const assignedToUserId = tech ? tech.userID : null;
+                if (!assignedToUserId) return alert('Selected technician missing user mapping');
 
-        // Update technician status
-        console.log(`Assigned ${techId} to ${requestId} at ${timeSlot}`);
+                const res = await fetch(`${API_ENDPOINTS.serviceRequests.base}/${selectedRequest.dbId}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'assigned', assignedTo: assignedToUserId, supervisorUserId: currentUserId })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || data.details || 'Assignment failed');
+
+                // Update request status locally
+                setRequests(requests.map(req => req.id === requestId ? { ...req, status: 'assigned', assignedTo: tech ? `${tech.firstName || ''} ${tech.lastName || ''}`.trim() : assignedToUserId } : req));
+                console.log(`Assigned ${tech ? tech.firstName : assignedToUserId} to ${requestId} at ${timeSlot}`);
+            } catch (err) {
+                console.error('Assignment error:', err);
+                alert('Failed to assign technician: ' + (err.message || err));
+            }
+        })();
     };
 
     const getPriorityColor = (priority) => {

@@ -8,15 +8,14 @@ import {
     Calendar,
     Upload,
     Tag,
-    Building,
     Mail,
     Phone,
     Key,
-    Briefcase,
     CheckCircle,
     Clock,
     X
 } from 'lucide-react';
+import API_BASE_URL from '../../config/api';
 
 const StaffRegister = () => {
     const { darkMode } = useOutletContext();
@@ -26,19 +25,18 @@ const StaffRegister = () => {
 
     const [formData, setFormData] = useState({
         // Personal Information
-        fullName: '',
+        firstName: '',
+        lastName: '',
         email: '',
         phone: '',
         address: '',
 
         // Employee Information
         employeeType: 'technician',
-        department: '',
-        position: '',
+        
 
         // Work Details
         workZones: [],
-        skills: [],
         schedule: {
             start: '08:00',
             end: '17:00',
@@ -53,23 +51,23 @@ const StaffRegister = () => {
         documents: []
     });
 
-    const departments = ['Field Operations', 'Maintenance', 'Customer Service', 'Technical Support', 'Management'];
-
     const workZonesOptions = [
-        'Addis Ababa Central', 'Addis Ababa East', 'Addis Ababa West',
-        'Bole Area', 'Megenagna', 'Kirkos', 'Gurd Shola',
-        'Bahir Dar', 'Hawassa', 'Dire Dawa', 'Mekelle'
-    ];
-
-    const skillsOptions = [
-        'Transformer Repair', 'Line Maintenance', 'Meter Installation',
-        'GIS Mapping', 'Emergency Response', 'Customer Service',
-        'Technical Training', 'Safety Inspection', 'Equipment Testing'
+        'Addis Ketema',
+        'Akaky Kaliti',
+        'Arada',
+        'Bole',
+        'Gullele',
+        'Kirkos',
+        'Kolfe Keranio',
+        'Lideta',
+        'Nifas Silk-Lafto',
+        'Yeka',
+        'Lemi Kura'
     ];
 
     const daysOptions = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         // Generate employee ID
@@ -80,22 +78,50 @@ const StaffRegister = () => {
         // Generate temporary password
         const tempPassword = Math.random().toString(36).slice(-8);
 
-        // Update form data with generated credentials
-        const finalData = {
-            ...formData,
-            employeeId,
+        const payload = {
+            firstName: formData.firstName,
+            lastName: formData.lastName,
+            email: formData.email,
+            phone: formData.phone,
+            address: formData.address,
+            employeeType: formData.employeeType,
+            workZones: formData.workZones,
+            schedule: formData.schedule,
+            username: formData.username || undefined,
             temporaryPassword: tempPassword,
-            status: 'pending'
+            employeeId: employeeId
         };
 
-        console.log('Staff registered:', finalData);
+        try {
+            const endpoint = staffType === 'technician' ? `${API_BASE_URL}/api/users/create-technician` : `${API_BASE_URL}/api/users/create-supervisor`;
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
 
-        // Show success message
-        setSubmitted({
-            employeeId,
-            temporaryPassword: tempPassword,
-            staffType: staffType === 'technician' ? 'Technician' : 'Supervisor'
-        });
+            const text = await res.text();
+            let data;
+            try {
+                data = text ? JSON.parse(text) : {};
+            } catch (e) {
+                data = { _raw: text };
+            }
+
+            if (!res.ok) {
+                const errMsg = data.error || data.details || data.message || data._raw || `Status ${res.status}`;
+                throw new Error(errMsg);
+            }
+
+            setSubmitted({
+                employeeId,
+                temporaryPassword: tempPassword,
+                staffType: staffType === 'technician' ? 'Technician' : 'Supervisor'
+            });
+        } catch (err) {
+            console.error('Registration error:', err);
+            alert('Failed to register staff: ' + (err.message || err));
+        }
     };
 
     const handleFileUpload = (e) => {
@@ -113,12 +139,7 @@ const StaffRegister = () => {
         setFormData({ ...formData, workZones: zones });
     };
 
-    const toggleSkill = (skill) => {
-        const skills = formData.skills.includes(skill)
-            ? formData.skills.filter(s => s !== skill)
-            : [...formData.skills, skill];
-        setFormData({ ...formData, skills: skills });
-    };
+    
 
     const toggleDay = (day) => {
         const days = formData.schedule.days.includes(day)
@@ -155,14 +176,14 @@ const StaffRegister = () => {
                         <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'} mt-4`}>Credentials have been sent to {formData.email}</p>
                     </div>
 
-                    <button
+                        <button
                         onClick={() => {
                             setSubmitted(false);
                             setStep(1);
                             setFormData({
-                                fullName: '', email: '', phone: '', address: '',
-                                employeeType: 'technician', department: '', position: '',
-                                workZones: [], skills: [], schedule: { start: '08:00', end: '17:00', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] },
+                                firstName: '', lastName: '', email: '', phone: '', address: '',
+                                employeeType: 'technician',
+                                workZones: [], schedule: { start: '08:00', end: '17:00', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] },
                                 username: '', temporaryPassword: '', documents: []
                             });
                         }}
@@ -254,10 +275,18 @@ const StaffRegister = () => {
                                 <div className="grid grid-cols-2 gap-4">
                                     <input
                                         type="text"
-                                        placeholder="Full Name"
-                                        value={formData.fullName}
-                                        onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                                        className={`col-span-2 p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                        placeholder="First Name"
+                                        value={formData.firstName}
+                                        onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                                        className={`p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                                        required
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Last Name"
+                                        value={formData.lastName}
+                                        onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                                        className={`p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
                                         required
                                     />
                                     <input
@@ -279,39 +308,13 @@ const StaffRegister = () => {
                                 </div>
                             </div>
 
-                            {/* Department & Position */}
-                            <div>
-                                <h3 className={`font-bold mb-4 flex items-center ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-                                    <Building className={`mr-2 ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`} /> Employment Details
-                                </h3>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <select
-                                        value={formData.department}
-                                        onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                                        className={`p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
-                                        required
-                                    >
-                                        <option value="">Select Department</option>
-                                        {departments.map(dept => (
-                                            <option key={dept} value={dept}>{dept}</option>
-                                        ))}
-                                    </select>
-                                    <input
-                                        type="text"
-                                        placeholder="Position Title"
-                                        value={formData.position}
-                                        onChange={(e) => setFormData({ ...formData, position: e.target.value })}
-                                        className={`p-3 ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} border rounded-lg focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
-                                        required
-                                    />
-                                </div>
-                            </div>
+                            {/* Department & Position removed per request */}
 
                             {/* Work Zones */}
                             <div>
                                 <h3 className={`font-bold mb-4 flex items-center ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-                                    <MapPin className={`mr-2 ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`} /> Work Zones
-                                </h3>
+                                        <MapPin className={`mr-2 ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`} /> Work Zones (Kifle Ketemas / Sub-cities)
+                                    </h3>
                                 <div className="flex flex-wrap gap-2">
                                     {workZonesOptions.map(zone => (
                                         <button
@@ -334,34 +337,7 @@ const StaffRegister = () => {
                                 </div>
                             </div>
 
-                            {/* Skills (Technician only) */}
-                            {staffType === 'technician' && (
-                                <div>
-                                    <h3 className={`font-bold mb-4 flex items-center ${darkMode ? 'text-white' : 'text-gray-900'}`}>
-                                        <Briefcase className={`mr-2 ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`} /> Skills
-                                    </h3>
-                                    <div className="flex flex-wrap gap-2">
-                                        {skillsOptions.map(skill => (
-                                            <button
-                                                key={skill}
-                                                type="button"
-                                                onClick={() => toggleSkill(skill)}
-                                                className={`px-3 py-2 rounded-lg border ${
-                                                    formData.skills.includes(skill) 
-                                                        ? darkMode 
-                                                            ? 'bg-green-400/20 border-green-400 text-green-400' 
-                                                            : 'bg-green-100 border-green-500 text-green-700'
-                                                        : darkMode
-                                                            ? 'bg-[#141b2d] border-gray-700 text-gray-400'
-                                                            : 'bg-gray-100 border-gray-300 text-gray-700'
-                                                }`}
-                                            >
-                                                {skill}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
+                            
 
                             {/* Work Schedule */}
                             <div>

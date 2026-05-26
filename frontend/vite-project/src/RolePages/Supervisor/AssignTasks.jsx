@@ -1,47 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { API_ENDPOINTS } from '../../config/api';
 import { useOutletContext } from 'react-router-dom';
 import { Plus, Edit, Trash2, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 
 const AssignTasks = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
-    const [tasks, setTasks] = useState([
-        {
-            id: 1,
-            title: 'Inspect Transformer at Main Street',
-            technician: 'John Smith',
-            status: 'pending',
-            priority: 'high',
-            dueDate: '2024-05-10',
-            description: 'Check transformer condition and perform maintenance'
-        },
-        {
-            id: 2,
-            title: 'Repair Power Line - Sector 5',
-            technician: 'Mike Johnson',
-            status: 'in-progress',
-            priority: 'critical',
-            dueDate: '2024-05-08',
-            description: 'Repair damaged power line due to storm'
-        },
-        {
-            id: 3,
-            title: 'Install New Meter - Residential Area',
-            technician: 'Sarah Williams',
-            status: 'completed',
-            priority: 'medium',
-            dueDate: '2024-05-05',
-            description: 'Install smart meter for new customer'
-        },
-        {
-            id: 4,
-            title: 'Cable Replacement - Downtown',
-            technician: 'Tom Brown',
-            status: 'pending',
-            priority: 'medium',
-            dueDate: '2024-05-12',
-            description: 'Replace old underground cables'
-        }
-    ]);
+    const [tasks, setTasks] = useState([]);
+    const [techniciansList, setTechniciansList] = useState([]);
 
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -53,7 +18,41 @@ const AssignTasks = () => {
         description: ''
     });
 
-    const technicians = ['John Smith', 'Mike Johnson', 'Sarah Williams', 'Tom Brown', 'Lisa Davis'];
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const currentUserId = user && (user.userID || user.id || user.ID);
+        if (currentUserId) {
+            // fetch technicians allowed for this supervisor
+            fetch(`${API_ENDPOINTS.users.base}/supervisors/${currentUserId}/technicians`)
+                .then(r => r.json())
+                .then(d => {
+                    if (d && d.success) {
+                        const techNames = d.technicians.map(t => `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.employeeID);
+                        setTechniciansList(techNames);
+                    }
+                })
+                .catch(err => console.error('Failed fetching technicians for AssignTasks', err));
+
+            // fetch pending/open requests as tasks
+            fetch(API_ENDPOINTS.serviceRequests.pending)
+                .then(r => r.json())
+                .then(d => {
+                    if (d && d.success) {
+                        const mapped = d.requests.map(rq => ({
+                            id: rq.id,
+                            title: rq.service_type || `Request ${rq.ticket_id}`,
+                            technician: rq.assigned_to_username || '',
+                            status: rq.status,
+                            priority: rq.priority,
+                            dueDate: rq.created_at,
+                            description: rq.full_address || rq.full_name || ''
+                        }));
+                        setTasks(mapped);
+                    }
+                })
+                .catch(err => console.error('Failed fetching pending requests for AssignTasks', err));
+        }
+    }, []);
 
     const handleAddTask = () => {
         setFormData({
@@ -248,7 +247,7 @@ const AssignTasks = () => {
                                     className={`w-full p-3 border rounded-lg ${darkMode ? 'bg-[#141b2d] border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'} focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
                                 >
                                     <option value="">Select technician</option>
-                                    {technicians.map((tech) => (
+                                    {techniciansList.map((tech) => (
                                         <option key={tech} value={tech}>{tech}</option>
                                     ))}
                                 </select>

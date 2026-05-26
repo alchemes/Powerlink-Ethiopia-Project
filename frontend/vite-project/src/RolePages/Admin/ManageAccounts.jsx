@@ -12,6 +12,9 @@ const ManageAccounts = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [filterRole, setFilterRole] = useState('all');
     const [updatingParams, setUpdatingParams] = useState({ id: null, loading: false });
+    const [editingUserId, setEditingUserId] = useState(null);
+    const [editForm, setEditForm] = useState({});
+    const [editLoading, setEditLoading] = useState(false);
 
     // Fetch users on component mount
     useEffect(() => {
@@ -85,6 +88,91 @@ const ManageAccounts = () => {
                 case 'special': return 'bg-yellow-100 text-yellow-800 border border-yellow-200';
                 default: return 'bg-green-100 text-green-800 border border-green-200';
             }
+        }
+    };
+
+    const openEdit = async (user) => {
+        setEditingUserId(user.id);
+        // Prefill with basic user info
+        const base = { first_name: user.first_name || '', last_name: user.last_name || '', email: user.email || '', username: user.username || '' };
+        try {
+            if (user.role === 'technician') {
+                const res = await axios.get(`${API_ENDPOINTS.users.base}/${user.id}/technician`);
+                                    <>
+                                    {editingUserId === user.id && (
+                                        <tr key={`edit-${user.id}`} className={`${darkMode ? 'bg-[#0f1724]' : 'bg-gray-50'}`}>
+                                            <td colSpan="4" className="p-4">
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                                    <input className="p-2 border rounded" placeholder="First name" value={editForm.first_name || ''} onChange={(e) => setEditForm({...editForm, first_name: e.target.value})} />
+                                                    <input className="p-2 border rounded" placeholder="Last name" value={editForm.last_name || ''} onChange={(e) => setEditForm({...editForm, last_name: e.target.value})} />
+                                                    <input className="p-2 border rounded" placeholder="Email" value={editForm.email || ''} onChange={(e) => setEditForm({...editForm, email: e.target.value})} />
+                                                    <input className="p-2 border rounded" placeholder="Phone" value={editForm.phoneNumber || ''} onChange={(e) => setEditForm({...editForm, phoneNumber: e.target.value})} />
+                                                    <input className="p-2 border rounded" placeholder="Work Zones (comma separated)" value={editForm.workZones || ''} onChange={(e) => setEditForm({...editForm, workZones: e.target.value})} />
+                                                    <input className="p-2 border rounded" placeholder="Employee ID" value={editForm.employeeID || ''} onChange={(e) => setEditForm({...editForm, employeeID: e.target.value})} />
+                                                </div>
+                                                <div className="mt-3 flex gap-2">
+                                                    <button onClick={() => saveEdit(user)} disabled={editLoading} className="px-3 py-2 bg-green-600 text-white rounded">{editLoading ? 'Saving...' : 'Save'}</button>
+                                                    <button onClick={cancelEdit} className="px-3 py-2 bg-gray-300 rounded">Cancel</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                    </>
+                if (res.data && res.data.success) {
+                    const p = res.data.profile;
+                    setEditForm({ ...base, phoneNumber: p.phoneNumber || '', workZones: (p.workZones || []).join(', '), employeeID: p.employeeID || '' });
+                    return;
+                }
+            } else if (user.role === 'supervisor') {
+                const res = await axios.get(`${API_ENDPOINTS.users.base}/${user.id}/supervisor`);
+                if (res.data && res.data.success) {
+                    const p = res.data.profile;
+                    setEditForm({ ...base, phoneNumber: p.phoneNumber || '', workZones: (p.workZones || []).join(', '), employeeID: p.employeeID || '' });
+                    return;
+                }
+            }
+            // fallback
+            setEditForm(base);
+        } catch (err) {
+            console.error('Failed to load profile for edit', err);
+            setEditForm(base);
+        }
+    };
+
+    const cancelEdit = () => {
+        setEditingUserId(null);
+        setEditForm({});
+    };
+
+    const saveEdit = async (user) => {
+        try {
+            setEditLoading(true);
+            // Update users table for name/email
+            await axios.put(`${API_ENDPOINTS.users.base}/${user.id}`, { email: editForm.email, first_name: editForm.first_name, last_name: editForm.last_name });
+
+            // Update profile depending on role
+            const profileBody = {
+                firstName: editForm.first_name,
+                lastName: editForm.last_name,
+                phoneNumber: editForm.phoneNumber || null,
+                workZones: editForm.workZones ? editForm.workZones.split(',').map(s => s.trim()).filter(Boolean) : null,
+                employeeID: editForm.employeeID || null
+            };
+            if (user.role === 'technician') {
+                await axios.put(`${API_ENDPOINTS.users.base}/${user.id}/technician`, profileBody);
+            } else if (user.role === 'supervisor') {
+                await axios.put(`${API_ENDPOINTS.users.base}/${user.id}/supervisor`, profileBody);
+            }
+
+            // refresh users list
+            await fetchUsers();
+            setEditingUserId(null);
+            setEditForm({});
+        } catch (err) {
+            console.error('Failed saving edits', err);
+            alert('Failed to save changes');
+        } finally {
+            setEditLoading(false);
         }
     };
 
@@ -186,6 +274,15 @@ const ManageAccounts = () => {
                                             </select>
                                             {updatingParams.id === user.id && updatingParams.loading && (
                                                 <span className={`ml-2 text-xs ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>Saving...</span>
+                                            )}
+                                            {/* Edit button for technician/supervisor */}
+                                            {(user.role === 'technician' || user.role === 'supervisor') && (
+                                                <button
+                                                    onClick={() => openEdit(user)}
+                                                    className="ml-3 inline-flex items-center px-2 py-1 text-xs rounded bg-gray-100 hover:bg-gray-200"
+                                                >
+                                                    Edit
+                                                </button>
                                             )}
                                         </td>
                                     </tr>
