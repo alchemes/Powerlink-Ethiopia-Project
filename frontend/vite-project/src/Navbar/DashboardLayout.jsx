@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import { Menu, Bell, LogOut } from 'lucide-react';
@@ -9,6 +9,26 @@ const DashboardLayout = () => {
     // but for now we'll pass them down or keep them for the dashboard only.
     const [showOutageForm, setShowOutageForm] = useState(false);
     const [showMap, setShowMap] = useState(false);
+
+    const getInitialDark = () => {
+        try {
+            const stored = localStorage.getItem('theme');
+            if (stored) return stored === 'dark';
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (e) {
+            return false;
+        }
+    };
+
+    const [darkMode, setDarkMode] = useState(getInitialDark);
+
+    useEffect(() => {
+        try {
+            if (darkMode) document.documentElement.classList.add('dark');
+            else document.documentElement.classList.remove('dark');
+            localStorage.setItem('theme', darkMode ? 'dark' : 'light');
+        } catch (e) {}
+    }, [darkMode]);
 
     // Provide a context or simplified way to trigger these from sub-pages if if needed
     // For now, let's keep it simple.

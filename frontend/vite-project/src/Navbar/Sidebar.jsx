@@ -26,6 +26,7 @@ const Sidebar = ({ setShowOutageForm, setShowMap, showOutageForm, showMap }) => 
         { icon: <Home />, label: 'Dashboard', path: '/dashboard', isActive: location.pathname === '/dashboard' && !showOutageForm && !showMap },
         { icon: <FileText />, label: 'Report Outage', onClick: () => { if (location.pathname !== '/dashboard') navigate('/dashboard'); setTimeout(() => setShowOutageForm && setShowOutageForm(true), 100); }, isActive: showOutageForm },
         { icon: <FileText />, label: 'Track Ticket', path: '/ticket' },
+        { icon: <FileText />, label: 'Payments', path: '/payments' },
         { icon: <Zap />, label: 'Request Service', path: '/request-service' },
         { icon: <History />, label: 'History', path: '/history' },
         { icon: <Bell />, label: 'Notifications', path: '/notifications' },

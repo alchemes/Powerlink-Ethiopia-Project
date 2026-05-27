@@ -15,9 +15,9 @@ const Registration = () => {
         confirmPassword: '',
         
         // Step 2: Address & Location
-        city: '',
+        city: 'Addis Ababa',
+        subCity: '',
         woreda: '',
-        kebele: '',
         housePlotNumber: '',
         nearbyLandmark: '',
         
@@ -56,11 +56,9 @@ const Registration = () => {
 
     const validateStep2 = () => {
         const newErrors = {};
-        
         if (!formData.city) newErrors.city = 'City required';
+        if (!formData.subCity) newErrors.subCity = 'Sub-city required';
         if (!formData.woreda) newErrors.woreda = 'Woreda required';
-        if (!formData.kebele) newErrors.kebele = 'Kebele required';
-        else if (!/^\d{1,3}$/.test(formData.kebele)) newErrors.kebele = 'Kebele must be 1-3 digits';
 
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
@@ -115,8 +113,8 @@ const Registration = () => {
                     userType: 'customer',
                     bpNumber: formData.bpNumber,
                     city: formData.city,
+                    subCity: formData.subCity,
                     woreda: formData.woreda,
-                    kebele: formData.kebele,
                     housePlotNumber: formData.housePlotNumber,
                     nearbyLandmark: formData.nearbyLandmark,
                     accountType: formData.accountType,
@@ -410,47 +408,53 @@ const Registration = () => {
                                             type="text"
                                             placeholder="e.g., Addis Ababa"
                                             value={formData.city}
-                                            onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                                            readOnly
                                             className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         />
                                         {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
                                     </div>
 
-                                    {/* Woreda and Kebele */}
+                                    {/* Sub-city and Woreda */}
                                     <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-gray-700 text-sm font-medium mb-1">
+                                                Sub-city / Kifle Ketema <span className="text-red-500">*</span>
+                                            </label>
+                                            <select
+                                                value={formData.subCity}
+                                                onChange={(e) => setFormData({ ...formData, subCity: e.target.value })}
+                                                className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            >
+                                                <option value="">Select sub-city</option>
+                                                <option value="Addis Ketema">Addis Ketema</option>
+                                                <option value="Akaky Kaliti">Akaky Kaliti</option>
+                                                <option value="Arada">Arada</option>
+                                                <option value="Bole">Bole</option>
+                                                <option value="Gullele">Gullele</option>
+                                                <option value="Kirkos">Kirkos</option>
+                                                <option value="Kolfe Keranio">Kolfe Keranio</option>
+                                                <option value="Lideta">Lideta</option>
+                                                <option value="Nifas Silk-Lafto">Nifas Silk-Lafto</option>
+                                                <option value="Yeka">Yeka</option>
+                                                <option value="Lemi Kura">Lemi Kura</option>
+                                            </select>
+                                            {errors.subCity && <p className="text-red-500 text-xs mt-1">{errors.subCity}</p>}
+                                        </div>
                                         <div>
                                             <label className="block text-gray-700 text-sm font-medium mb-1">
                                                 Woreda <span className="text-red-500">*</span>
                                             </label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g., Bole, 4 Kilo, 6 Kilo"
+                                            <select
                                                 value={formData.woreda}
                                                 onChange={(e) => setFormData({ ...formData, woreda: e.target.value })}
                                                 className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
+                                            >
+                                                <option value="">Select woreda</option>
+                                                {Array.from({ length: 15 }, (_, i) => i + 1).map((n) => (
+                                                    <option key={n} value={String(n)}>Woreda {n}</option>
+                                                ))}
+                                            </select>
                                             {errors.woreda && <p className="text-red-500 text-xs mt-1">{errors.woreda}</p>}
-                                        </div>
-                                        <div>
-                                            <label className="block text-gray-700 text-sm font-medium mb-1">
-                                                Kebele <span className="text-red-500">*</span>
-                                            </label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g., 03, 07, 12"
-                                                value={formData.kebele}
-                                                onChange={(e) => {
-                                                    const value = e.target.value;
-                                                    // Only allow digits and max 3 characters
-                                                    if (/^\d{0,3}$/.test(value)) {
-                                                        setFormData({ ...formData, kebele: value });
-                                                    }
-                                                }}
-                                                maxLength={3}
-                                                className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
-                                            <p className="text-xs text-gray-500 mt-1">Max 3 digits</p>
-                                            {errors.kebele && <p className="text-red-500 text-xs mt-1">{errors.kebele}</p>}
                                         </div>
                                     </div>
 
