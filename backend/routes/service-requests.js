@@ -614,6 +614,46 @@ router.post('/', async (req, res) => {
 
     const created = result.rows[0];
 
+    // If the request includes name-change details, persist into name_change_requests table
+    try {
+      const nameChange = req.body.nameChange || null;
+      if (nameChange) {
+        // Try to insert depending on whether DB uses new or legacy service request table
+        if (dbTableVariant === 'new') {
+          // service_requests uses numeric id
+          try {
+            await pool.query(
+              `INSERT INTO name_change_requests (service_request_id, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13, 'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [created.id, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+            );
+          } catch (e) {
+            // If insert fails (table has legacy FK), fall back to ticketid insertion below
+            console.warn('Failed to insert name_change_requests with service_request_id:', e.message);
+            // continue to legacy attempt
+            if (created.ticketid) {
+              await pool.query(
+                `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [created.ticketid, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+              );
+            }
+          }
+        } else {
+          // legacy: ServiceRequest uses ticketid (may be numeric or text)
+          const ticket = created.ticketid || created.ticket_id || created.id;
+          await pool.query(
+            `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [ticket, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+          );
+        }
+      }
+    } catch (e) {
+      console.error('Failed to persist name_change_requests:', e && e.stack ? e.stack : e);
+      // don't fail the main request creation — log and continue
+    }
+
     // Find supervisors responsible for this subCity (workZones array) so we can notify/route
     let supervisorIds = [];
     try {

@@ -155,6 +155,10 @@ router.post('/register', async (req, res) => {
         }
       }
 
+      // Include phone and BP number in registration response for frontend convenience
+      if (phone) userResponse.phone = phone;
+      userResponse.pbNumber = createdProfile ? (createdProfile.pbnumber || createdProfile.pbNumber || null) : null;
+
       res.status(201).json({
         message: 'User registered successfully',
         user: userResponse
@@ -239,7 +243,9 @@ router.post('/login', async (req, res) => {
         username: userData.username,
         firstName: profile ? profile.firstname || profile.firstName : null,
         lastName: profile ? profile.lastname || profile.lastName : null,
-        role: userData.role
+        role: userData.role,
+        phoneNumber: userData.phonenumber || userData.phoneNumber || null,
+        pbNumber: profile ? (profile.pbnumber || profile.pbNumber || null) : null
       }
     });
 

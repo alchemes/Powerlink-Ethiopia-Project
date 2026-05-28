@@ -85,12 +85,13 @@ const RequestService = () => {
             if (user) {
                 const name = (user.firstName || user.firstname) ? `${user.firstName || user.firstname}${user.lastName ? ' ' + user.lastName : ''}`.trim() : (user.name || user.username || user.email || '');
                 setFormData(f => ({
-                    ...f,
-                    oldCustomerName: f.oldCustomerName || name,
-                    oldBpNumber: f.oldBpNumber || (user.pbNumber || user.bpNumber || user.pbnumber || ''),
-                    oldPhone: f.oldPhone || (user.phone || user.phoneNumber || ''),
-                    bpNumber: f.bpNumber || (user.pbNumber || user.bpNumber || '')
-                }));
+                        ...f,
+                        oldCustomerName: f.oldCustomerName || name,
+                        oldBpNumber: f.oldBpNumber || (user.pbNumber || user.bpNumber || user.pbnumber || ''),
+                        // Prefer the `phoneNumber` column from the users table, fall back to other fields
+                        oldPhone: f.oldPhone || (user.phoneNumber || user.phone || user.phonenumber || ''),
+                        bpNumber: f.bpNumber || (user.pbNumber || user.bpNumber || '')
+                    }));
             }
         } catch (e) {
             // ignore
@@ -111,6 +112,7 @@ const RequestService = () => {
                 .then(data => {
                     const userObj = data && data.user ? data.user : data;
                     const pb = userObj?.pbNumber || userObj?.bpNumber || userObj?.pb_number || userObj?.pbnumber || userObj?.pb || '';
+                    // Explicitly take `phoneNumber` from the users table when available
                     const phone = userObj?.phoneNumber || userObj?.phone || userObj?.phone_number || userObj?.telephone || userObj?.mobile || '';
                     setFormData(f => ({ ...f, oldBpNumber: pb || f.oldBpNumber || '', oldPhone: phone || f.oldPhone || '' }));
                 })
@@ -121,6 +123,14 @@ const RequestService = () => {
             // ignore
         }
     }, [selectedService]);
+
+    // Auto-fill New BP Number with Old BP Number when the Name Change form opens
+    useEffect(() => {
+        if (selectedService !== 'name-change') return;
+        if (formData.oldBpNumber && !formData.newBpNumber) {
+            setFormData(f => ({ ...f, newBpNumber: f.newBpNumber || f.oldBpNumber }));
+        }
+    }, [selectedService, formData.oldBpNumber]);
 
     const handleFileUpload = (e) => {
         const files = Array.from(e.target.files);
@@ -201,14 +211,18 @@ const RequestService = () => {
                 if (formData.sitePlan) uploadFormData.append('sitePlan', formData.sitePlan);
                 if (formData.buildingPermit) uploadFormData.append('buildingPermit', formData.buildingPermit);
             } else if (selectedService === 'name-change') {
-                // Name-change: upload specific documents according to scenario
-                if (formData.noObjectionLetter) uploadFormData.append('noObjectionLetter', formData.noObjectionLetter);
-                if (formData.salesAgreement) uploadFormData.append('salesAgreement', formData.salesAgreement);
-                if (formData.inheritanceCertificate) uploadFormData.append('inheritanceCertificate', formData.inheritanceCertificate);
-                if (formData.rentalAgreement) uploadFormData.append('rentalAgreement', formData.rentalAgreement);
-                if (formData.marriageDivorceCertificate) uploadFormData.append('marriageDivorceCertificate', formData.marriageDivorceCertificate);
-                if (formData.courtOrder) uploadFormData.append('courtOrder', formData.courtOrder);
-                if (formData.newIdCopy) uploadFormData.append('newIdCopy', formData.newIdCopy);
+                // Multer.fields only accepts configured field names. To ensure uploads succeed,
+                // append name-change documents into the `documents` array which the backend accepts.
+                const nameFiles = [
+                    formData.newIdCopy,
+                    formData.noObjectionLetter,
+                    formData.salesAgreement,
+                    formData.inheritanceCertificate,
+                    formData.rentalAgreement,
+                    formData.marriageDivorceCertificate,
+                    formData.courtOrder
+                ];
+                nameFiles.forEach((f) => { if (f) uploadFormData.append('documents', f); });
             } else {
                 // Upload combined documents
                 formData.documents.forEach((file) => {
@@ -230,7 +244,8 @@ const RequestService = () => {
             // Use the uploaded document metadata with file paths
             const documentMetadata = uploadData.documents;
 
-            const fullAddress = null;
+            // Provide a sensible fullAddress and phone for backend validation
+            const fullAddress = formData.fullAddress || [formData.city, formData.woreda, formData.subCity, formData.housePlotNumber, formData.nearbyLandmark].filter(Boolean).join(', ') || '';
 
 
             // Get user from localStorage if available
@@ -245,7 +260,10 @@ const RequestService = () => {
             const requestData = {
                 ticketId: ticketId,
                 serviceType: selectedService,
-                phone: null,
+                // Backend requires `phone` — prefer oldPhone for name-change or user's registered phone
+                phone: formData.oldPhone || (user && (user.phoneNumber || user.phone || user.phonenumber)) || null,
+                // Provide a fullName field required by backend; for name-change prefer newCustomerName, fallback to oldCustomerName
+                fullName: selectedService === 'name-change' ? (formData.newCustomerName || formData.oldCustomerName || '') : null,
                 city: null,
                 woreda: null,
                 subCity: null,
@@ -267,7 +285,8 @@ const RequestService = () => {
                     oldBpNumber: formData.oldBpNumber || null,
                     oldPhone: formData.oldPhone || null,
                     newCustomerName: formData.newCustomerName || null,
-                    newBpNumber: formData.newBpNumber || null,
+                    // If the new BP number wasn't provided, default it to the old BP number
+                    newBpNumber: formData.newBpNumber || formData.oldBpNumber || null,
                     newIdType: formData.newIdType || null,
                     newIdNumber: formData.newIdNumber || null,
                     newPhone: formData.newPhone || null,
@@ -300,6 +319,8 @@ const RequestService = () => {
 
                 setSubmitted(true);
                 setErrors({});
+                // Redirect to My Tickets so the new ticket is fetched and shown
+                setTimeout(() => navigate('/ticket'), 800);
             } else {
                 throw new Error(data.error || 'Failed to submit request');
             }

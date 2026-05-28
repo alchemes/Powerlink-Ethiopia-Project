@@ -267,7 +267,7 @@ const Ticket = () => {
                                             {ticket.status.toUpperCase()}
                                         </div>
                                             <div className="mt-6 flex space-x-3">
-                                                <a href={`/payment/${selectedTicket.id || selectedTicket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</a>
+                                                <a href={`/payment/${ticket.id || ticket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</a>
                                             </div>
                                         </div>
                                     <h3 className="font-semibold text-gray-800 mb-1">{ticket.title}</h3>
