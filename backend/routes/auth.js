@@ -51,7 +51,10 @@ router.post('/register', async (req, res) => {
       }
 
       // Construct full address from components
-      const fullAddress = [city, woreda, kebele, housePlotNumber, nearbyLandmark]
+      // Accept `subCity` (camelCase) from frontend, or fallback to `kebele` for compatibility
+      const subCity = req.body.subCity || req.body.subcity || kebele || null;
+
+      const fullAddress = [city, woreda, subCity, housePlotNumber, nearbyLandmark]
         .filter(Boolean)
         .join(', ');
 
@@ -78,7 +81,7 @@ router.post('/register', async (req, res) => {
       if (role === 'customer') {
         const userIdForProfile = createdUser.userID;
         const insertProfileText = `INSERT INTO public.customer_profiles (
-          "userID", firstName, lastName, "pbNumber", city, woreda, kebele, "housePlotNumber", "nearbyLandmark"
+          "userID", firstName, lastName, "pbNumber", city, woreda, subcity, "housePlotNumber", "nearbyLandmark"
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`;
 
         const profileRes = await client.query(insertProfileText, [
@@ -88,7 +91,7 @@ router.post('/register', async (req, res) => {
           bpNumber || null,
           city || null,
           woreda || null,
-          kebele || null,
+          subCity || null,
           housePlotNumber || null,
           nearbyLandmark || null
         ]);
@@ -108,7 +111,7 @@ router.post('/register', async (req, res) => {
 
         // Also save individual contact/profile info in customer_profiles
         const insertProfileText = `INSERT INTO public.customer_profiles (
-          "userID", firstName, lastName, "pbNumber", city, woreda, kebele, "housePlotNumber", "nearbyLandmark"
+          "userID", firstName, lastName, "pbNumber", city, woreda, subcity, "housePlotNumber", "nearbyLandmark"
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`;
 
         const custRes = await client.query(insertProfileText, [
@@ -118,7 +121,7 @@ router.post('/register', async (req, res) => {
           bpNumber || null,
           city || null,
           woreda || null,
-          kebele || null,
+          subCity || null,
           housePlotNumber || null,
           nearbyLandmark || null
         ]);

@@ -7,7 +7,7 @@ router.get('/', async (req, res) => {
   try {
     const { status, priority } = req.query;
 
-    let query = `
+    const query = `
       SELECT 
         sr.id,
         sr.ticket_id,
@@ -16,7 +16,8 @@ router.get('/', async (req, res) => {
         sr.phone,
         sr.city,
         sr.woreda,
-        sr.kebele,
+        sr.subcity AS subcity,
+        sr.subcity AS kebele,
         sr.house_plot_number,
         sr.nearby_landmark,
         sr.full_address,
@@ -27,52 +28,21 @@ router.get('/', async (req, res) => {
         sr.created_at,
         sr.updated_at,
         COALESCE(u1.username, u1.first_name, u1.firstname, u1."firstName") as created_by_username,
-          COALESCE(u2.username, u2.first_name, u2.firstname, u2."firstName") as assigned_to_username
+        COALESCE(u2.username, u2.first_name, u2.firstname, u2."firstName") as assigned_to_username
       FROM service_requests sr
       LEFT JOIN users u1 ON (sr.created_by = u1.id OR sr.created_by = u1."userID")
       LEFT JOIN users u2 ON (sr.assigned_to = u2.id OR sr.assigned_to = u2."userID")
+      ORDER BY 
+        CASE sr.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 END,
+        sr.created_at ASC
     `;
 
-    const conditions = [];
-    const params = [];
-    let paramCount = 1;
+    const result = await pool.query(query);
 
-    if (status) {
-      conditions.push(`sr.status = $${paramCount}`);
-      params.push(status);
-      paramCount++;
-    }
-
-    if (priority) {
-      conditions.push(`sr.priority = $${paramCount}`);
-      params.push(priority);
-      paramCount++;
-    }
-
-    if (conditions.length > 0) {
-      query += ' WHERE ' + conditions.join(' AND ');
-    }
-
-    query += ` ORDER BY 
-      CASE sr.priority 
-        WHEN 'high' THEN 1 
-        WHEN 'medium' THEN 2 
-        WHEN 'low' THEN 3 
-      END,
-      sr.created_at ASC`;
-
-    const result = await pool.query(query, params);
-
-    res.json({
-      success: true,
-      requests: result.rows
-    });
+    res.json({ success: true, requests: result.rows });
   } catch (error) {
     console.error('Error fetching service requests:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch service requests'
-    });
+    res.status(500).json({ success: false, error: 'Failed to fetch service requests' });
   }
 });
 
@@ -88,7 +58,8 @@ router.get('/pending', async (req, res) => {
         sr.phone,
         sr.city,
         sr.woreda,
-        sr.kebele,
+        sr.subcity AS subcity,
+        sr.subcity AS kebele,
         sr.full_address,
         sr.documents,
         sr.status,
@@ -97,24 +68,14 @@ router.get('/pending', async (req, res) => {
       FROM service_requests sr
       WHERE sr.status IN ('pending', 'under_review')
       ORDER BY 
-        CASE sr.priority 
-          WHEN 'high' THEN 1 
-          WHEN 'medium' THEN 2 
-          WHEN 'low' THEN 3 
-        END,
+        CASE sr.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 END,
         sr.created_at ASC
     `);
 
-    res.json({
-      success: true,
-      requests: result.rows
-    });
+    res.json({ success: true, requests: result.rows });
   } catch (error) {
     console.error('Error fetching pending service requests:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch pending service requests'
-    });
+    res.status(500).json({ success: false, error: 'Failed to fetch pending service requests' });
   }
 });
 
@@ -136,20 +97,38 @@ router.post('/', async (req, res) => {
       createdBy
     } = req.body;
 
+    // Accept subCity (camelCase) or subcity/sniff kebele
+    const subCity = req.body.subCity || req.body.subcity || kebele || null;
+    // Accept bpNumber / pbNumber for services that require it
+    const bpNumber = req.body.bpNumber || req.body.pbNumber || null;
+
     // Validate required fields
-    if (!ticketId || !serviceType || !fullName || !phone || !city || !woreda || !kebele || !fullAddress) {
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required fields'
-      });
+    if (!ticketId || !serviceType || !fullName || !phone || !city || !woreda || !subCity || !fullAddress) {
+      return res.status(400).json({ success: false, error: 'Missing required fields' });
+    }
+
+    // Certain service types require a BP/PB number
+    const requiresBp = ['name-change', 'relocation', 'tariff-change', 'meter-separation'];
+    if (requiresBp.includes(serviceType) && !bpNumber) {
+      return res.status(400).json({ success: false, error: 'bpNumber is required for selected service type' });
+    }
+
+    // If createdBy is provided, validate submitted bpNumber matches registered pbNumber (if present)
+    if (createdBy && bpNumber) {
+      try {
+        const r = await pool.query('SELECT cp."pbNumber" AS pb_number FROM public.customer_profiles cp WHERE cp."userID" = $1 LIMIT 1', [createdBy]);
+        const registered = (r.rows[0] && r.rows[0].pb_number) ? r.rows[0].pb_number : null;
+        if (registered && String(bpNumber).trim() !== String(registered).trim()) {
+          return res.status(403).json({ success: false, error: 'Submitted bpNumber does not match your registered PB number' });
+        }
+      } catch (e) {
+        console.warn('Failed to validate bpNumber against customer_profiles:', e && e.message ? e.message : e);
+      }
     }
 
     // Validate documents are provided
     if (!documents || !Array.isArray(documents) || documents.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'At least one document is required'
-      });
+      return res.status(400).json({ success: false, error: 'At least one document is required' });
     }
 
     const result = await pool.query(`
@@ -160,10 +139,11 @@ router.post('/', async (req, res) => {
         phone,
         city,
         woreda,
-        kebele,
+        subcity,
         house_plot_number,
         nearby_landmark,
         full_address,
+        pb_number,
         documents,
         status,
         priority,
@@ -172,40 +152,48 @@ router.post('/', async (req, res) => {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', 'medium', $12)
       RETURNING *
     `, [
-      ticketId,
-      serviceType,
-      fullName,
-      phone,
-      city,
-      woreda,
-      kebele,
-      housePlotNumber || null,
-      nearbyLandmark || null,
-      fullAddress,
-      JSON.stringify(documents),
-      createdBy || null
+        ticketId,
+        serviceType,
+        fullName,
+        phone,
+        city,
+        woreda,
+        subCity,
+        housePlotNumber || null,
+        nearbyLandmark || null,
+        fullAddress,
+        bpNumber || null,
+        JSON.stringify(documents),
+        createdBy || null
     ]);
 
-    res.status(201).json({
-      success: true,
-      message: 'Service request created successfully and sent to supervisor for review',
-      request: result.rows[0]
-    });
+    const created = result.rows[0];
+
+    // Find supervisors responsible for this subCity (workZones array)
+    let supervisorIds = [];
+    try {
+      const supQ = await pool.query(`SELECT sp."userID" FROM public.supervisor_profiles sp WHERE $1 = ANY(sp."workZones")`, [subCity]);
+      supervisorIds = (supQ.rows || []).map(r => r.userid || r.userID).filter(Boolean);
+    } catch (e) {
+      console.warn('Failed to query supervisors for subCity routing:', e && e.message ? e.message : e);
+    }
+
+    // Broadcast to any subscribed supervisor clients that a new request arrived (include target supervisors)
+    try {
+      const sse = require('../sse');
+      sse.broadcast('new-request', { request: created, supervisors: supervisorIds });
+    } catch (ignore) {}
+
+    res.status(201).json({ success: true, message: 'Service request created successfully and sent to supervisor for review', request: created, supervisors: supervisorIds });
   } catch (error) {
     console.error('Error creating service request:', error);
 
     // Handle duplicate ticket_id error
     if (error.code === '23505') {
-      return res.status(400).json({
-        success: false,
-        error: 'Ticket ID already exists'
-      });
+      return res.status(400).json({ success: false, error: 'Ticket ID already exists' });
     }
 
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create service request'
-    });
+    res.status(500).json({ success: false, error: 'Failed to create service request' });
   }
 });
 
@@ -216,10 +204,7 @@ router.patch('/:id/status', async (req, res) => {
     const { status, supervisorNotes, assignedTo } = req.body;
 
     if (!status) {
-      return res.status(400).json({
-        success: false,
-        error: 'Status is required'
-      });
+      return res.status(400).json({ success: false, error: 'Status is required' });
     }
 
     const updates = ['status = $1', 'updated_at = CURRENT_TIMESTAMP'];
@@ -272,23 +257,13 @@ router.patch('/:id/status', async (req, res) => {
     `, params);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
+      return res.status(404).json({ success: false, error: 'Service request not found' });
     }
 
-    res.json({
-      success: true,
-      message: 'Service request status updated successfully',
-      request: result.rows[0]
-    });
+    res.json({ success: true, message: 'Service request status updated successfully', request: result.rows[0] });
   } catch (error) {
     console.error('Error updating service request status:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update service request status'
-    });
+    res.status(500).json({ success: false, error: 'Failed to update service request status' });
   }
 });
 
@@ -299,8 +274,8 @@ router.get('/:id', async (req, res) => {
 
     const result = await pool.query(`
       SELECT 
-        sr.*,
-        u1.username as created_by_username,
+        sr.*, 
+        u1.username as created_by_username, 
         u2.username as assigned_to_username
       FROM service_requests sr
       LEFT JOIN users u1 ON sr.created_by = u1.id
@@ -309,22 +284,13 @@ router.get('/:id', async (req, res) => {
     `, [id]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Service request not found'
-      });
+      return res.status(404).json({ success: false, error: 'Service request not found' });
     }
 
-    res.json({
-      success: true,
-      request: result.rows[0]
-    });
+    res.json({ success: true, request: result.rows[0] });
   } catch (error) {
     console.error('Error fetching service request:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch service request'
-    });
+    res.status(500).json({ success: false, error: 'Failed to fetch service request' });
   }
 });
 

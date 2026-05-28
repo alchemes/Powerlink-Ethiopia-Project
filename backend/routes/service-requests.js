@@ -86,7 +86,8 @@ router.get('/', async (req, res) => {
         phone: desc.phone || null,
         city: desc.city || null,
         woreda: desc.woreda || null,
-        kebele: desc.kebele || null,
+        subcity: desc.subCity || desc.subcity || desc.kebele || null,
+        kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: desc.documents || [],
         status: mapLegacyStatus(row.status),
@@ -108,7 +109,8 @@ router.get('/', async (req, res) => {
           sr.phone,
           sr.city,
           sr.woreda,
-          sr.kebele,
+          sr.subcity AS subcity,
+          sr.subcity AS kebele,
           sr.full_address,
           sr.documents,
           sr.status,
@@ -171,7 +173,8 @@ router.get('/', async (req, res) => {
         phone: desc.phone || null,
         city: desc.city || null,
         woreda: desc.woreda || null,
-        kebele: desc.kebele || null,
+        subcity: desc.subCity || desc.subcity || desc.kebele || null,
+        kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
         status: mapLegacyStatus(row.status),
@@ -215,7 +218,8 @@ router.get('/pending', async (req, res) => {
         phone: desc.phone || null,
         city: desc.city || null,
         woreda: desc.woreda || null,
-        kebele: desc.kebele || null,
+        subcity: desc.subCity || desc.subcity || desc.kebele || null,
+        kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: desc.documents || [],
         status: mapLegacyStatus(row.status),
@@ -271,7 +275,8 @@ router.get('/pending', async (req, res) => {
         phone: desc.phone || null,
         city: desc.city || null,
         woreda: desc.woreda || null,
-        kebele: desc.kebele || null,
+        subcity: desc.subCity || desc.subcity || desc.kebele || null,
+        kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
         status: row.status,
@@ -316,7 +321,8 @@ router.get('/user/:userId', async (req, res) => {
           sr.phone,
           sr.city,
           sr.woreda,
-          sr.kebele,
+          sr.subcity AS subcity,
+          sr.subcity AS kebele,
           sr.full_address,
           sr.documents,
           sr.status,
@@ -349,7 +355,8 @@ router.get('/user/:userId', async (req, res) => {
         phone: desc.phone || null,
         city: desc.city || null,
         woreda: desc.woreda || null,
-        kebele: desc.kebele || null,
+        subcity: desc.subCity || desc.subcity || desc.kebele || null,
+        kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
         documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
         status: mapLegacyStatus(r.status),
@@ -422,7 +429,8 @@ router.get('/:id', async (req, res) => {
       phone: desc.phone || null,
       city: desc.city || null,
       woreda: desc.woreda || null,
-      kebele: desc.kebele || null,
+      subcity: desc.subCity || desc.subcity || desc.kebele || null,
+      kebele: desc.subCity || desc.subcity || desc.kebele || null,
       full_address: desc.fullAddress || null,
       documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
       status: mapLegacyStatus(row.status),
@@ -478,6 +486,8 @@ router.post('/', async (req, res) => {
       createdBy
     } = req.body;
 
+    const subCity = req.body.subCity || req.body.subcity || kebele || null;
+
     // Use camelCase values if available, otherwise use snake_case
     const ticketIdValue = ticketId || ticket_id;
     const serviceTypeValue = serviceType || service_type;
@@ -487,12 +497,34 @@ router.post('/', async (req, res) => {
     const fullAddressValue = fullAddress || full_address;
     const createdByValue = createdBy || created_by;
 
+    // Accept bpNumber / pbNumber for services that require it
+    const bpNumber = req.body.bpNumber || req.body.pbNumber || null;
+
     // Validate required fields
     if (!ticketIdValue || !serviceTypeValue || !fullNameValue || !phone || !fullAddressValue) {
       return res.status(400).json({
         success: false,
         error: 'Missing required fields'
       });
+    }
+
+    // Certain service types require a BP/PB number
+    const requiresBp = ['name-change', 'relocation', 'tariff-change', 'meter-separation'];
+    if (requiresBp.includes(serviceTypeValue) && !bpNumber) {
+      return res.status(400).json({ success: false, error: 'bpNumber is required for selected service type' });
+    }
+
+    // If createdByValue is provided, validate submitted bpNumber matches registered pbNumber (if present)
+    if (createdByValue && bpNumber) {
+      try {
+        const r = await pool.query('SELECT cp."pbNumber" AS pb_number FROM public.customer_profiles cp WHERE cp."userID" = $1 LIMIT 1', [createdByValue]);
+        const registered = (r.rows[0] && r.rows[0].pb_number) ? r.rows[0].pb_number : null;
+        if (registered && String(bpNumber).trim() !== String(registered).trim()) {
+          return res.status(403).json({ success: false, error: 'Submitted bpNumber does not match your registered PB number' });
+        }
+      } catch (e) {
+        console.warn('Failed to validate bpNumber against customer_profiles:', e && e.message ? e.message : e);
+      }
     }
 
     let result;
@@ -507,7 +539,8 @@ router.post('/', async (req, res) => {
           phone,
           city,
           woreda,
-          kebele,
+          subcity,
+          pb_number,
           house_plot_number,
           nearby_landmark,
           full_address,
@@ -515,7 +548,7 @@ router.post('/', async (req, res) => {
           created_by,
           status
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending')
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending')
         RETURNING *
       `, [
         ticketIdValue,
@@ -524,7 +557,8 @@ router.post('/', async (req, res) => {
         phone,
         city,
         woreda,
-        kebele,
+        subCity,
+        bpNumber || null,
         housePlotNumberValue,
         nearbyLandmarkValue,
         fullAddressValue,
@@ -580,15 +614,28 @@ router.post('/', async (req, res) => {
 
     const created = result.rows[0];
 
+    // Find supervisors responsible for this subCity (workZones array) so we can notify/route
+    let supervisorIds = [];
+    try {
+      const supQ = await pool.query(
+        `SELECT sp."userID" FROM public.supervisor_profiles sp WHERE $1 = ANY(sp."workZones")`,
+        [subCity]
+      );
+      supervisorIds = (supQ.rows || []).map(r => r.userID).filter(Boolean);
+    } catch (e) {
+      console.warn('Failed to query supervisors for subCity routing:', e && e.message ? e.message : e);
+    }
+
     // Broadcast to any subscribed supervisor clients that a new request arrived.
     try {
-      sse.broadcast('new-request', created);
+      sse.broadcast('new-request', { request: created, supervisors: supervisorIds });
     } catch (ignore) {}
 
     res.status(201).json({
       success: true,
       message: 'Service request created successfully',
-      request: created
+      request: created,
+      supervisors: supervisorIds
     });
   } catch (error) {
     console.error('Error creating service request:', error && error.stack ? error.stack : error);

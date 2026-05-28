@@ -7,7 +7,7 @@ const queries = [
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS bp_number VARCHAR(50);`,
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS city VARCHAR(100);`,
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS woreda VARCHAR(100);`,
-  `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS kebele VARCHAR(100);`,
+  `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS subcity VARCHAR(100);`,
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS house_plot_number VARCHAR(100);`,
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS nearby_landmark VARCHAR(255);`,
   `ALTER TABLE public.users ADD COLUMN IF NOT EXISTS map_location JSONB;`,
