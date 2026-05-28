@@ -13,6 +13,7 @@ import History from './RolePages/Customer/History';
 import Profile from './RolePages/Customer/Profile';
 import PaymentPage from './RolePages/Customer/PaymentPage';
 import Payments from './RolePages/Customer/Payments';
+import PaymentCallback from './RolePages/Customer/PaymentCallback';
 import DashboardLayout from './Navbar/DashboardLayout';
 import AdminLayout from './RolePages/Admin/AdminLayout';
 import AdminDashboard from './RolePages/Admin/AdminDashboard';
@@ -51,6 +52,7 @@ function App() {
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/payments" element={<Payments />} />
           <Route path="/payment/:ticketId" element={<PaymentPage />} />
+          <Route path="/payments/chapa/callback" element={<PaymentCallback />} />
           <Route path="/history" element={<History />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/admin/manage-accounts" element={<ManageAccounts />} />

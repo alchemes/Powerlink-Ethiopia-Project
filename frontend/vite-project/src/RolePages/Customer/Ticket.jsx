@@ -266,9 +266,11 @@ const Ticket = () => {
                                         <div className={`px-2 py-1 rounded-full text-xs ${getStatusColor(ticket.status)}`}>
                                             {ticket.status.toUpperCase()}
                                         </div>
-                                            <div className="mt-6 flex space-x-3">
-                                                <a href={`/payment/${ticket.id || ticket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</a>
-                                            </div>
+                                            {ticket.status && ticket.status.toLowerCase() === 'approved' && (
+                                                <div className="mt-6 flex space-x-3">
+                                                    <a href={`/payment/${ticket.id || ticket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</a>
+                                                </div>
+                                            )}
                                         </div>
                                     <h3 className="font-semibold text-gray-800 mb-1">{ticket.title}</h3>
                                     <div className="flex items-center text-sm text-gray-600 mb-2">

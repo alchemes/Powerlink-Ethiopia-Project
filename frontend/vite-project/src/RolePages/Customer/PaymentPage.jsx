@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL, { API_ENDPOINTS } from '../../config/api';
 
 const PaymentPage = () => {
   const { ticketId } = useParams();
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [method, setMethod] = useState('Bank Transfer');
+  const [method, setMethod] = useState('Chapa');
   const [transactionRef, setTransactionRef] = useState('');
   const [amountPaid, setAmountPaid] = useState('');
   const [bankName, setBankName] = useState('');
@@ -45,41 +45,53 @@ const PaymentPage = () => {
     if (!ticket) return alert('Ticket not loaded');
     setSubmitting(true);
     try {
-      // Create payment record
-      const payload = {
-        service_request_id: ticket.id,
-        bp_number: ticket.bp_number || null,
-        service_type: ticket.service_type,
-        amount: ticket.invoice_amount || (ticket.total_amount || 0) || amountPaid || 0,
-        payment_method: method,
-        fee_breakdown: null,
-        total_amount: ticket.invoice_amount || amountPaid || 0,
-        due_date: ticket.payment_due_date || null
-      };
+      // Initialize Chapa transaction via backend
+      const amount = Number(amountPaid || ticket.invoice_amount || ticket.total_amount || 0);
+      const email = ticket.requested_by_email || ticket.email || (JSON.parse(localStorage.getItem('user') || 'null')?.email);
 
-      const pRes = await fetch('/api/payments', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      const pData = await pRes.json();
-      if (!pData.success) throw new Error(pData.error || 'Failed to create payment');
-      const payment = pData.payment;
-
-      // If receipt provided, upload it
-      if (receiptFile) {
-        const form = new FormData();
-        form.append('receipt', receiptFile);
-        form.append('service_request_id', ticket.id);
-        form.append('transaction_reference', transactionRef);
-        form.append('amount_paid', amountPaid || payload.total_amount);
-        form.append('paid_at', new Date().toISOString());
-
-        const up = await fetch(`/api/payments/${payment.id}/receipt`, { method: 'POST', body: form });
-        const upData = await up.json();
-        if (!upData.success) throw new Error(upData.error || 'Failed to upload receipt');
+      if (!amount || amount <= 0) {
+        alert('Please enter a valid amount to pay.');
+        setSubmitting(false);
+        return;
       }
 
-      alert('Payment submission recorded. Awaiting verification.');
-      navigate('/notifications');
+      if (!email) {
+        alert('No email available for the customer. Please ensure your account has an email and try again.');
+        setSubmitting(false);
+        return;
+      }
+
+      const initPayload = {
+        amount,
+        currency: 'ETB',
+        email,
+        first_name: ticket.requested_by_name || ticket.full_name || '',
+        last_name: '',
+        userId: JSON.parse(localStorage.getItem('user') || 'null')?.id,
+        serviceRequestId: ticket.id || ticket.ticket_id
+      };
+
+      const r = await fetch(`${API_BASE_URL}/api/payments/chapa/init`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(initPayload)
+      });
+
+      let data;
+      try {
+        data = await r.json();
+      } catch (parseErr) {
+        const text = await r.text();
+        throw new Error('Invalid response from server: ' + text);
+      }
+
+      if (!r.ok || !data.success) throw new Error(data.error || 'Failed to initialize Chapa payment');
+
+      // Redirect user to Chapa checkout
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
+        return;
+      }
+
+      alert('Payment initiation failed: no checkout URL returned');
     } catch (err) {
       console.error(err);
       alert('Payment submission failed: ' + (err.message || err));
@@ -105,31 +117,11 @@ const PaymentPage = () => {
 
         <div>
           <label className="block text-sm font-medium text-gray-700">Payment Method</label>
-          <select value={method} onChange={e => setMethod(e.target.value)} className="mt-1 block w-full border rounded p-2">
-            <option>Bank Transfer</option>
-            <option>Mobile Money</option>
-            <option>In-Person at EEU Office</option>
-            <option>Bank Branch</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700">Transaction / Reference ID</label>
-          <input value={transactionRef} onChange={e => setTransactionRef(e.target.value)} className="mt-1 block w-full border rounded p-2" />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700">Bank Name (if applicable)</label>
-          <input value={bankName} onChange={e => setBankName(e.target.value)} className="mt-1 block w-full border rounded p-2" />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700">Upload Payment Receipt (PDF, JPG, PNG)</label>
-          <input type="file" accept="application/pdf,image/*" onChange={handleFileChange} className="mt-1" />
+          <div className="mt-1 p-2 border rounded bg-gray-50">Chapa</div>
         </div>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-600 text-white rounded">{submitting ? 'Submitting...' : 'Submit Payment Confirmation'}</button>
+          <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-600 text-white rounded">{submitting ? 'Redirecting...' : 'Pay with Chapa'}</button>
         </div>
       </form>
     </div>

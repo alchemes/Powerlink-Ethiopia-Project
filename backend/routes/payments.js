@@ -7,6 +7,17 @@ const sse = require('../sse');
 
 const router = express.Router();
 
+// Ensure fetch is available (Node 18+). If not, try to require node-fetch.
+let fetchImpl = global.fetch || (globalThis && globalThis.fetch);
+if (!fetchImpl) {
+  try {
+    // eslint-disable-next-line import/no-extraneous-dependencies, global-require
+    fetchImpl = require('node-fetch');
+  } catch (e) {
+    console.warn('Fetch is not available. Install node-fetch for older Node versions to enable Chapa integration.');
+  }
+}
+
 // Ensure uploads dir exists
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -144,4 +155,159 @@ router.post('/:id/verify', async (req, res) => {
   }
 });
 
+// Initialize a Chapa transaction and return checkout URL
+router.post('/chapa/init', async (req, res) => {
+  try {
+    const { amount, currency = 'ETB', email, first_name = '', last_name = '', userId, serviceRequestId } = req.body;
+    if (!amount || !email) return res.status(400).json({ success: false, error: 'Missing amount or email' });
+
+    const tx_ref = `SR-${serviceRequestId || userId || 'anon'}-${Date.now()}`;
+
+    // determine which payments column to use (service_request_id or legacy variants)
+    const colsRes = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='payments'");
+    const cols = (colsRes.rows || []).map(r => r.column_name);
+
+    let ins;
+    if (cols.includes('service_request_id')) {
+      ins = await pool.query(`
+        INSERT INTO payments (service_request_id, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+        VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+      `, [serviceRequestId || null, amount, currency, 'Chapa', amount, tx_ref]);
+    } else if (cols.includes('service_request_ticketid_int')) {
+      // legacy integer ticket id
+      // if serviceRequestId is not numeric, leave null; if numeric, confirm it exists to avoid FK violation
+      let srInt = serviceRequestId && !isNaN(parseInt(serviceRequestId, 10)) ? parseInt(serviceRequestId, 10) : null;
+      if (srInt) {
+        const check = await pool.query(`SELECT 1 FROM public."ServiceRequest" WHERE ticketid = $1 LIMIT 1`, [srInt]);
+        if (!check.rows || check.rows.length === 0) {
+          srInt = null; // don't attempt to insert invalid FK
+        }
+      }
+      ins = await pool.query(`
+        INSERT INTO payments (service_request_ticketid_int, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+        VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+      `, [srInt, amount, currency, 'Chapa', amount, tx_ref]);
+    } else if (cols.includes('service_request_ticketid')) {
+      ins = await pool.query(`
+        INSERT INTO payments (service_request_ticketid, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+        VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+      `, [serviceRequestId ? String(serviceRequestId) : null, amount, currency, 'Chapa', amount, tx_ref]);
+    } else {
+      // fallback: insert without any service_request linkage
+      ins = await pool.query(`
+        INSERT INTO payments (amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+        VALUES ($1,$2,$3,$4,'pending',$5,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+      `, [amount, currency, 'Chapa', amount, tx_ref]);
+    }
+
+    // call Chapa initialize
+    const chapaInitUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + '/transaction/initialize';
+    if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available. Install node-fetch or use Node 18+' });
+
+    const payload = {
+      amount,
+      currency,
+      email,
+      first_name,
+      last_name,
+      tx_ref,
+      callback_url: process.env.CHAPA_CALLBACK_URL || `${process.env.APP_URL || ''}/payments/chapa/callback`
+    };
+
+    const r = await fetchImpl(chapaInitUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${process.env.CHAPA_SECRET_KEY}`
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await r.json();
+    console.log('Chapa initialize response:', JSON.stringify(data));
+    if (!data) return res.status(500).json({ success: false, error: 'Empty response from Chapa' });
+
+    // Chapa returns data.data.checkout_url
+    const checkoutUrl = data?.data?.checkout_url || data?.data?.result?.checkout_url;
+    if (!checkoutUrl) {
+      console.error('Chapa init failed: no checkout_url in response', data);
+      return res.status(500).json({ success: false, error: 'Failed to initialize Chapa', chapa: data });
+    }
+
+    return res.json({ success: true, checkout_url: checkoutUrl, tx_ref, payment: ins.rows[0] });
+  } catch (error) {
+    console.error('Error initializing Chapa:', error && error.stack ? error.stack : error);
+    res.status(500).json({ success: false, error: 'Failed to initialize Chapa' });
+  }
+});
+
+// Verify a Chapa transaction by tx_ref
+router.get('/chapa/verify/:tx_ref', async (req, res) => {
+  try {
+    const { tx_ref } = req.params;
+    if (!tx_ref) return res.status(400).json({ success: false, error: 'Missing tx_ref' });
+
+    const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
+    if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
+
+    const r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+    const data = await r.json();
+    console.log('Chapa verify response for', tx_ref, JSON.stringify(data));
+    if (!data) return res.status(500).json({ success: false, error: 'Empty response from Chapa' });
+
+    // Determine success from response shape
+    const chapaStatus = data?.data?.status || data?.status || (data?.data && data.data.tx_status);
+    const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized';
+
+    // update local payment record matching tx_ref; store full response and chapa reference when present
+    const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
+    const upd = await pool.query(`UPDATE payments SET status = $1, transaction_reference = COALESCE(transaction_reference,$2), chapa_reference = COALESCE(chapa_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', tx_ref, chapaRef, data]);
+    const payment = upd.rows[0];
+
+    if (success && payment && payment.service_request_id) {
+      await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+      try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+    }
+
+    return res.json({ success: true, chapa: data, payment: payment || null, verified: success });
+  } catch (error) {
+    console.error('Error verifying Chapa tx:', error && error.stack ? error.stack : error);
+    res.status(500).json({ success: false, error: 'Failed to verify Chapa transaction' });
+  }
+});
+
+// Webhook endpoint (Chapa) - verifies tx_ref and updates records
+router.post('/chapa/webhook', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const tx_ref = body?.data?.tx_ref || body?.data?.txRef || body?.tx_ref || body?.txRef || null;
+    if (!tx_ref) return res.status(400).json({ success: false, error: 'Missing tx_ref in webhook' });
+
+    // Prefer server-side verification
+    const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
+    if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
+    const r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+    const data = await r.json();
+    console.log('Chapa webhook verify response for', tx_ref, JSON.stringify(data));
+    const chapaStatus = data?.data?.status || data?.status;
+    const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized';
+
+    // reuse verify logic: update payments table
+    const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
+    const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $4 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, data, tx_ref]);
+    const payment = upd.rows[0];
+    if (success && payment && payment.service_request_id) {
+      await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+      try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+    }
+
+    // respond quickly to webhook
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error handling Chapa webhook:', error && error.stack ? error.stack : error);
+    res.status(500).json({ success: false, error: 'Webhook processing failed' });
+  }
+});
+
 module.exports = router;
+
