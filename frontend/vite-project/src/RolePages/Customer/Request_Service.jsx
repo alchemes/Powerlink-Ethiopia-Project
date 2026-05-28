@@ -12,6 +12,7 @@ import {
     Zap
 } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
+import NewConnection from './NewConnection';
 
 const RequestService = () => {
     const navigate = useNavigate();
@@ -423,201 +424,207 @@ const RequestService = () => {
                         </button>
                     </div>
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="space-y-4 mb-6">
-                            {/* Full Name field removed per request */}
+                    {selectedService === 'new-service' ? (
+                        <div>
+                            <NewConnection />
+                        </div>
+                    ) : (
+                        <form onSubmit={handleSubmit}>
+                            <div className="space-y-4 mb-6">
+                                {/* Full Name field removed per request */}
 
-                            {/* Name Change Specific Fields */}
-                            {selectedService === 'name-change' && (
-                                <div className="border rounded p-4 bg-gray-50 mb-4">
-                                    <h4 className="font-semibold mb-3">Name Change Details</h4>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block mb-2 font-medium">Scenario</label>
-                                            <select value={formData.nameChangeScenario} onChange={(e) => setFormData({ ...formData, nameChangeScenario: e.target.value })} className="w-full p-3 border rounded">
-                                                <option value="">Select scenario</option>
-                                                <option value="sale">Sale of Property</option>
-                                                <option value="inheritance">Inheritance</option>
-                                                <option value="rental">Rental/Tenancy</option>
-                                                <option value="business">Business Name Change</option>
-                                                <option value="marriage_divorce">Marriage/Divorce</option>
-                                                <option value="correction">Correction of Name</option>
-                                            </select>
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">Old BP Number *</label>
-                                            <input type="text" value={formData.oldBpNumber} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
-                                            {errors.oldBpNumber && <p className="text-red-500 text-sm mt-1">{errors.oldBpNumber}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">Old Customer Name *</label>
-                                            <input type="text" value={formData.oldCustomerName} onChange={(e) => setFormData({ ...formData, oldCustomerName: e.target.value })} className="w-full p-3 border rounded" placeholder="Old account holder name" />
-                                            {errors.oldCustomerName && <p className="text-red-500 text-sm mt-1">{errors.oldCustomerName}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">Old Phone Number *</label>
-                                            <input type="tel" value={formData.oldPhone} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
-                                            {errors.oldPhone && <p className="text-red-500 text-sm mt-1">{errors.oldPhone}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New Customer Full Name *</label>
-                                            <input type="text" value={formData.newCustomerName} onChange={(e) => setFormData({ ...formData, newCustomerName: e.target.value })} className="w-full p-3 border rounded" placeholder="New owner full name" />
-                                            {errors.newCustomerName && <p className="text-red-500 text-sm mt-1">{errors.newCustomerName}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New BP Number *</label>
-                                            <input type="text" value={formData.newBpNumber} onChange={(e) => setFormData({ ...formData, newBpNumber: e.target.value })} className="w-full p-3 border rounded" placeholder="New BP number (if exists)" />
-                                            {errors.newBpNumber && <p className="text-red-500 text-sm mt-1">{errors.newBpNumber}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New ID Type *</label>
-                                            <select value={formData.newIdType} onChange={(e) => setFormData({ ...formData, newIdType: e.target.value })} className="w-full p-3 border rounded">
-                                                <option value="national_id">National ID</option>
-                                            </select>
-                                            {errors.newIdType && <p className="text-red-500 text-sm mt-1">{errors.newIdType}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New ID Number *</label>
-                                            <input type="text" value={formData.newIdNumber} onChange={(e) => setFormData({ ...formData, newIdNumber: e.target.value })} className="w-full p-3 border rounded" placeholder="ID document number" />
-                                            {errors.newIdNumber && <p className="text-red-500 text-sm mt-1">{errors.newIdNumber}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New Phone Number *</label>
-                                            <input type="tel" value={formData.newPhone} onChange={(e) => setFormData({ ...formData, newPhone: e.target.value })} className="w-full p-3 border rounded" placeholder="New phone number" />
-                                            {errors.newPhone && <p className="text-red-500 text-sm mt-1">{errors.newPhone}</p>}
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-2 font-medium">New Email *</label>
-                                            <input type="email" value={formData.newEmail} onChange={(e) => setFormData({ ...formData, newEmail: e.target.value })} className="w-full p-3 border rounded" placeholder="New email address" />
-                                            {errors.newEmail && <p className="text-red-500 text-sm mt-1">{errors.newEmail}</p>}
-                                        </div>
-
-                                        {/* New Address removed per request */}
-                                    </div>
-
-                                    <div className="mt-4">
-                                        <h5 className="font-medium mb-2">Upload Supporting Documents <span className="text-red-600">*</span></h5>
-                                        <p className="text-sm text-gray-600 mb-2">Upload the documents required for the selected scenario. New ID copy is always required.</p>
+                                {/* Name Change Specific Fields */}
+                                {selectedService === 'name-change' && (
+                                    <div className="border rounded p-4 bg-gray-50 mb-4">
+                                        <h4 className="font-semibold mb-3">Name Change Details</h4>
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div>
-                                                <label className="block mb-2">New ID Copy *</label>
-                                                <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('newIdCopy', e)} />
-                                                {formData.newIdCopy && <p className="text-sm text-green-600 mt-1">{formData.newIdCopy.name}</p>}
-                                                {errors.newIdCopy && <p className="text-red-500 text-sm mt-1">{errors.newIdCopy}</p>}
+                                                <label className="block mb-2 font-medium">Scenario</label>
+                                                <select value={formData.nameChangeScenario} onChange={(e) => setFormData({ ...formData, nameChangeScenario: e.target.value })} className="w-full p-3 border rounded">
+                                                    <option value="">Select scenario</option>
+                                                    <option value="sale">Sale of Property</option>
+                                                    <option value="inheritance">Inheritance</option>
+                                                    <option value="rental">Rental/Tenancy</option>
+                                                    <option value="business">Business Name Change</option>
+                                                    <option value="marriage_divorce">Marriage/Divorce</option>
+                                                    <option value="correction">Correction of Name</option>
+                                                </select>
                                             </div>
-                                            
 
-                                            {/* Scenario-specific uploads */}
-                                            {formData.nameChangeScenario === 'sale' && (
-                                                <>
+                                            <div>
+                                                <label className="block mb-2 font-medium">Old BP Number *</label>
+                                                <input type="text" value={formData.oldBpNumber} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
+                                                {errors.oldBpNumber && <p className="text-red-500 text-sm mt-1">{errors.oldBpNumber}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">Old Customer Name *</label>
+                                                <input type="text" value={formData.oldCustomerName} onChange={(e) => setFormData({ ...formData, oldCustomerName: e.target.value })} className="w-full p-3 border rounded" placeholder="Old account holder name" />
+                                                {errors.oldCustomerName && <p className="text-red-500 text-sm mt-1">{errors.oldCustomerName}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">Old Phone Number *</label>
+                                                <input type="tel" value={formData.oldPhone} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
+                                                {errors.oldPhone && <p className="text-red-500 text-sm mt-1">{errors.oldPhone}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New Customer Full Name *</label>
+                                                <input type="text" value={formData.newCustomerName} onChange={(e) => setFormData({ ...formData, newCustomerName: e.target.value })} className="w-full p-3 border rounded" placeholder="New owner full name" />
+                                                {errors.newCustomerName && <p className="text-red-500 text-sm mt-1">{errors.newCustomerName}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New BP Number *</label>
+                                                <input type="text" value={formData.newBpNumber} onChange={(e) => setFormData({ ...formData, newBpNumber: e.target.value })} className="w-full p-3 border rounded" placeholder="New BP number (if exists)" />
+                                                {errors.newBpNumber && <p className="text-red-500 text-sm mt-1">{errors.newBpNumber}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New ID Type *</label>
+                                                <select value={formData.newIdType} onChange={(e) => setFormData({ ...formData, newIdType: e.target.value })} className="w-full p-3 border rounded">
+                                                    <option value="national_id">National ID</option>
+                                                </select>
+                                                {errors.newIdType && <p className="text-red-500 text-sm mt-1">{errors.newIdType}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New ID Number *</label>
+                                                <input type="text" value={formData.newIdNumber} onChange={(e) => setFormData({ ...formData, newIdNumber: e.target.value })} className="w-full p-3 border rounded" placeholder="ID document number" />
+                                                {errors.newIdNumber && <p className="text-red-500 text-sm mt-1">{errors.newIdNumber}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New Phone Number *</label>
+                                                <input type="tel" value={formData.newPhone} onChange={(e) => setFormData({ ...formData, newPhone: e.target.value })} className="w-full p-3 border rounded" placeholder="New phone number" />
+                                                {errors.newPhone && <p className="text-red-500 text-sm mt-1">{errors.newPhone}</p>}
+                                            </div>
+
+                                            <div>
+                                                <label className="block mb-2 font-medium">New Email *</label>
+                                                <input type="email" value={formData.newEmail} onChange={(e) => setFormData({ ...formData, newEmail: e.target.value })} className="w-full p-3 border rounded" placeholder="New email address" />
+                                                {errors.newEmail && <p className="text-red-500 text-sm mt-1">{errors.newEmail}</p>}
+                                            </div>
+
+                                            {/* New Address removed per request */}
+                                        </div>
+
+                                        <div className="mt-4">
+                                            <h5 className="font-medium mb-2">Upload Supporting Documents <span className="text-red-600">*</span></h5>
+                                            <p className="text-sm text-gray-600 mb-2">Upload the documents required for the selected scenario. New ID copy is always required.</p>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block mb-2">New ID Copy *</label>
+                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('newIdCopy', e)} />
+                                                    {formData.newIdCopy && <p className="text-sm text-green-600 mt-1">{formData.newIdCopy.name}</p>}
+                                                    {errors.newIdCopy && <p className="text-red-500 text-sm mt-1">{errors.newIdCopy}</p>}
+                                                </div>
+                                                
+
+                                                {/* Scenario-specific uploads */}
+                                                {formData.nameChangeScenario === 'sale' && (
+                                                    <>
+                                                        <div>
+                                                            <label className="block mb-2">No-Objection Letter *</label>
+                                                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('noObjectionLetter', e)} />
+                                                            {formData.noObjectionLetter && <p className="text-sm text-green-600 mt-1">{formData.noObjectionLetter.name}</p>}
+                                                            {errors.noObjectionLetter && <p className="text-red-500 text-sm mt-1">{errors.noObjectionLetter}</p>}
+                                                        </div>
+                                                        <div>
+                                                            <label className="block mb-2">Sales Agreement *</label>
+                                                            <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('salesAgreement', e)} />
+                                                            {formData.salesAgreement && <p className="text-sm text-green-600 mt-1">{formData.salesAgreement.name}</p>}
+                                                            {errors.salesAgreement && <p className="text-red-500 text-sm mt-1">{errors.salesAgreement}</p>}
+                                                        </div>
+                                                    </>
+                                                )}
+
+                                                {formData.nameChangeScenario === 'inheritance' && (
                                                     <div>
-                                                        <label className="block mb-2">No-Objection Letter *</label>
-                                                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('noObjectionLetter', e)} />
-                                                        {formData.noObjectionLetter && <p className="text-sm text-green-600 mt-1">{formData.noObjectionLetter.name}</p>}
-                                                        {errors.noObjectionLetter && <p className="text-red-500 text-sm mt-1">{errors.noObjectionLetter}</p>}
+                                                        <label className="block mb-2">Inheritance Certificate *</label>
+                                                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('inheritanceCertificate', e)} />
+                                                        {formData.inheritanceCertificate && <p className="text-sm text-green-600 mt-1">{formData.inheritanceCertificate.name}</p>}
+                                                        {errors.inheritanceCertificate && <p className="text-red-500 text-sm mt-1">{errors.inheritanceCertificate}</p>}
                                                     </div>
+                                                )}
+
+                                                {formData.nameChangeScenario === 'rental' && (
                                                     <div>
-                                                        <label className="block mb-2">Sales Agreement *</label>
+                                                        <label className="block mb-2">Rental Agreement *</label>
+                                                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('rentalAgreement', e)} />
+                                                        {formData.rentalAgreement && <p className="text-sm text-green-600 mt-1">{formData.rentalAgreement.name}</p>}
+                                                        {errors.rentalAgreement && <p className="text-red-500 text-sm mt-1">{errors.rentalAgreement}</p>}
+                                                    </div>
+                                                )}
+
+                                                {formData.nameChangeScenario === 'business' && (
+                                                    <div>
+                                                        <label className="block mb-2">Business Document (Sales/Contract) *</label>
                                                         <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('salesAgreement', e)} />
                                                         {formData.salesAgreement && <p className="text-sm text-green-600 mt-1">{formData.salesAgreement.name}</p>}
                                                         {errors.salesAgreement && <p className="text-red-500 text-sm mt-1">{errors.salesAgreement}</p>}
                                                     </div>
-                                                </>
-                                            )}
+                                                )}
 
-                                            {formData.nameChangeScenario === 'inheritance' && (
-                                                <div>
-                                                    <label className="block mb-2">Inheritance Certificate *</label>
-                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('inheritanceCertificate', e)} />
-                                                    {formData.inheritanceCertificate && <p className="text-sm text-green-600 mt-1">{formData.inheritanceCertificate.name}</p>}
-                                                    {errors.inheritanceCertificate && <p className="text-red-500 text-sm mt-1">{errors.inheritanceCertificate}</p>}
-                                                </div>
-                                            )}
+                                                {formData.nameChangeScenario === 'marriage_divorce' && (
+                                                    <div>
+                                                        <label className="block mb-2">Marriage/Divorce Certificate *</label>
+                                                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('marriageDivorceCertificate', e)} />
+                                                        {formData.marriageDivorceCertificate && <p className="text-sm text-green-600 mt-1">{formData.marriageDivorceCertificate.name}</p>}
+                                                        {errors.marriageDivorceCertificate && <p className="text-red-500 text-sm mt-1">{errors.marriageDivorceCertificate}</p>}
+                                                    </div>
+                                                )}
 
-                                            {formData.nameChangeScenario === 'rental' && (
-                                                <div>
-                                                    <label className="block mb-2">Rental Agreement *</label>
-                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('rentalAgreement', e)} />
-                                                    {formData.rentalAgreement && <p className="text-sm text-green-600 mt-1">{formData.rentalAgreement.name}</p>}
-                                                    {errors.rentalAgreement && <p className="text-red-500 text-sm mt-1">{errors.rentalAgreement}</p>}
-                                                </div>
-                                            )}
-
-                                            {formData.nameChangeScenario === 'business' && (
-                                                <div>
-                                                    <label className="block mb-2">Business Document (Sales/Contract) *</label>
-                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('salesAgreement', e)} />
-                                                    {formData.salesAgreement && <p className="text-sm text-green-600 mt-1">{formData.salesAgreement.name}</p>}
-                                                    {errors.salesAgreement && <p className="text-red-500 text-sm mt-1">{errors.salesAgreement}</p>}
-                                                </div>
-                                            )}
-
-                                            {formData.nameChangeScenario === 'marriage_divorce' && (
-                                                <div>
-                                                    <label className="block mb-2">Marriage/Divorce Certificate *</label>
-                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('marriageDivorceCertificate', e)} />
-                                                    {formData.marriageDivorceCertificate && <p className="text-sm text-green-600 mt-1">{formData.marriageDivorceCertificate.name}</p>}
-                                                    {errors.marriageDivorceCertificate && <p className="text-red-500 text-sm mt-1">{errors.marriageDivorceCertificate}</p>}
-                                                </div>
-                                            )}
-
-                                            {formData.nameChangeScenario === 'correction' && (
-                                                <div>
-                                                    <label className="block mb-2">Court Order (if applicable)</label>
-                                                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('courtOrder', e)} />
-                                                    {formData.courtOrder && <p className="text-sm text-green-600 mt-1">{formData.courtOrder.name}</p>}
-                                                </div>
-                                            )}
+                                                {formData.nameChangeScenario === 'correction' && (
+                                                    <div>
+                                                        <label className="block mb-2">Court Order (if applicable)</label>
+                                                        <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => handleSeparateFileUpload('courtOrder', e)} />
+                                                        {formData.courtOrder && <p className="text-sm text-green-600 mt-1">{formData.courtOrder.name}</p>}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
+                                )}
+
+                                {/* Address Information and Phone removed from form per request */}
+
+                                {/* BP/PB Number input removed from UI - value remains in state for backend validation */}
+
+                            </div>
+
+                            {/* Document upload UI removed from form per request */}
+
+                            {/* Error Message */}
+                            {Object.keys(errors).length > 0 && (
+                                <div className="bg-red-50 border border-red-200 p-4 rounded-lg mb-6 flex items-center">
+                                    <AlertCircle className="text-red-500 mr-3" />
+                                    <span className="text-red-600">
+                                        {errors.submit || 'Please fix the errors above before submitting.'}
+                                    </span>
                                 </div>
                             )}
 
-                            {/* Address Information and Phone removed from form per request */}
-
-                            {/* BP/PB Number input removed from UI - value remains in state for backend validation */}
-
-                        </div>
-
-                        {/* Document upload UI removed from form per request */}
-
-                        {/* Error Message */}
-                        {Object.keys(errors).length > 0 && (
-                            <div className="bg-red-50 border border-red-200 p-4 rounded-lg mb-6 flex items-center">
-                                <AlertCircle className="text-red-500 mr-3" />
-                                <span className="text-red-600">
-                                    {errors.submit || 'Please fix the errors above before submitting.'}
-                                </span>
-                            </div>
-                        )}
-
-                        {/* Submit Button */}
-                        <button
-                            type="submit"
-                            disabled={submitting}
-                            className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-bold flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {submitting ? (
-                                <>
-                                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                                    Submitting...
-                                </>
-                            ) : (
-                                <>
-                                    <Send className="mr-2" /> Submit Request
-                                </>
-                            )}
-                        </button>
-                    </form>
+                            {/* Submit Button */}
+                            <button
+                                type="submit"
+                                disabled={submitting}
+                                className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-bold flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {submitting ? (
+                                    <>
+                                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                        Submitting...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send className="mr-2" /> Submit Request
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    )}
                 </div>
             )}
         </div>

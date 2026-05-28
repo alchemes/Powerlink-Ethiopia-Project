@@ -5,6 +5,7 @@ import Register from './Auth/Register';
 import Login from './Auth/Login';
 import Ticket from './RolePages/Customer/Ticket';
 import RequestService from './RolePages/Customer/Request_Service';
+import NewConnection from './RolePages/Customer/NewConnection';
 import CustDashboard from './RolePages/Customer/CustDashboard';
 import CustomerDashboard from './RolePages/Customer/CustomerDashboard';
 import ReportOutage from './RolePages/Customer/ReportOutage';
@@ -49,6 +50,7 @@ function App() {
           <Route path="/report-outage" element={<ReportOutage />} />
           <Route path="/ticket" element={<Ticket />} />
           <Route path="/request-service" element={<RequestService />} />
+          <Route path="/request-connection" element={<NewConnection />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/payments" element={<Payments />} />
           <Route path="/payment/:ticketId" element={<PaymentPage />} />
