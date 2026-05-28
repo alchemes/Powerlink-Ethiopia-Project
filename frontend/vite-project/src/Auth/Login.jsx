@@ -76,7 +76,7 @@ const Login = () => {
             const userRole = data.user.role;
             const redirects = {
                 customer: '/dashboard',
-                technician: '/dashboard',
+                technician: '/technician-dashboard',
                 supervisor: '/dashboard',
                 admin: '/dashboard'
             };

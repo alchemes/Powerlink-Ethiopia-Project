@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
     Users, BarChart, Bell, UserPlus, MessageSquare, Download,
@@ -11,7 +11,17 @@ const AdminLayout = () => {
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [showPhotoUpload, setShowPhotoUpload] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
-    const [darkMode, setDarkMode] = useState(localStorage.getItem('theme') === 'light' ? false : true);
+    const getInitialDark = () => {
+        try {
+            const stored = localStorage.getItem('theme');
+            if (stored) return stored === 'dark';
+            return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (e) {
+            return false;
+        }
+    };
+
+    const [darkMode, setDarkMode] = useState(getInitialDark);
     const [profilePhoto, setProfilePhoto] = useState(localStorage.getItem('adminProfilePhoto') || null);
     const [showOutageForm, setShowOutageForm] = useState(false);
     const [showMap, setShowMap] = useState(false);
@@ -39,6 +49,7 @@ const AdminLayout = () => {
                 { icon: <Home size={18} />, label: 'Dashboard', path: '/dashboard' },
                 { icon: <AlertTriangle size={18} />, label: 'Report Outage', path: '/report-outage' },
                 { icon: <FileText size={18} />, label: 'My Tickets', path: '/ticket' },
+                { icon: <DollarSign size={18} />, label: 'Payments', path: '/payments' },
                 { icon: <Wrench size={18} />, label: 'Request Service', path: '/request-service' },
                 { icon: <Bell size={18} />, label: 'Notifications', path: '/notifications' },
                 { icon: <FileText size={18} />, label: 'History', path: '/history' },
@@ -97,11 +108,21 @@ const AdminLayout = () => {
         navigate('/login');
     };
 
-    const toggleTheme = () => {
-        const newTheme = !darkMode;
-        setDarkMode(newTheme);
-        localStorage.setItem('theme', newTheme ? 'dark' : 'light');
-    };
+    const toggleTheme = () => setDarkMode(v => !v);
+
+    useEffect(() => {
+        try {
+            if (darkMode) {
+                document.documentElement.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+            }
+        } catch (e) {
+            // ignore
+        }
+    }, [darkMode]);
 
     const isActive = (path) => location.pathname === path;
 

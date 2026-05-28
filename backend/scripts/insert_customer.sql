@@ -3,7 +3,7 @@
 -- psql -d yourdb -v username='jdoe' -v email='jdoe@example.com' \
 --   -v password='$2b$12$EXAMPLEHASH' -v phone='251912345678' -v language='English' \
 --   -v firstName='John' -v lastName='Doe' -v pbNumber='PB-123' \
---   -v city='Addis Ababa' -v woreda='Bole' -v kebele='Bole01' \
+--   -v city='Addis Ababa' -v woreda='Bole' -v subcity='Bole01' \
 --   -v housePlotNumber='42' -v nearbyLandmark='Near Mall' -f backend/scripts/insert_customer.sql
 --
 -- Notes:
@@ -18,8 +18,8 @@ WITH new_user AS (
   VALUES (:'username', :'email', :'password', :'phone', :'language', 'customer', true)
   RETURNING "userID"
 )
-INSERT INTO public.customer_profiles ("userID", firstName, lastName, "pbNumber", city, woreda, kebele, "housePlotNumber", "nearbyLandmark")
-SELECT "userID", :'firstName', :'lastName', :'pbNumber', :'city', :'woreda', :'kebele', :'housePlotNumber', :'nearbyLandmark'
+INSERT INTO public.customer_profiles ("userID", firstName, lastName, "pbNumber", city, woreda, subcity, "housePlotNumber", "nearbyLandmark")
+SELECT "userID", :'firstName', :'lastName', :'pbNumber', :'city', :'woreda', :'subcity', :'housePlotNumber', :'nearbyLandmark'
 FROM new_user;
 
 COMMIT;
