@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.customer_profiles (
   "pbNumber" VARCHAR(50),
   city VARCHAR(100),
   woreda VARCHAR(100),
-  kebele VARCHAR(100),
+  subcity VARCHAR(100),
   "housePlotNumber" VARCHAR(100),
   "nearbyLandmark" VARCHAR(255),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -23,7 +23,7 @@ ALTER TABLE public.customer_profiles
   ADD COLUMN IF NOT EXISTS "pbNumber" VARCHAR(50),
   ADD COLUMN IF NOT EXISTS city VARCHAR(100),
   ADD COLUMN IF NOT EXISTS woreda VARCHAR(100),
-  ADD COLUMN IF NOT EXISTS kebele VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS subcity VARCHAR(100),
   ADD COLUMN IF NOT EXISTS "housePlotNumber" VARCHAR(100),
   ADD COLUMN IF NOT EXISTS "nearbyLandmark" VARCHAR(255);
 

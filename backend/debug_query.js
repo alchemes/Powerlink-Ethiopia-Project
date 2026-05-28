@@ -10,7 +10,7 @@ const pool = require('./config/database');
       sr.phone,
       sr.city,
       sr.woreda,
-      sr.kebele,
+      sr.subcity,
       sr.full_address,
       sr.documents,
       sr.status,

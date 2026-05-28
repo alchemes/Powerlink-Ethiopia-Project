@@ -11,6 +11,8 @@ import ReportOutage from './RolePages/Customer/ReportOutage';
 import Notifications from './RolePages/Customer/Notifications';
 import History from './RolePages/Customer/History';
 import Profile from './RolePages/Customer/Profile';
+import PaymentPage from './RolePages/Customer/PaymentPage';
+import Payments from './RolePages/Customer/Payments';
 import DashboardLayout from './Navbar/DashboardLayout';
 import AdminLayout from './RolePages/Admin/AdminLayout';
 import AdminDashboard from './RolePages/Admin/AdminDashboard';
@@ -27,6 +29,7 @@ import SupervisorNotifications from './RolePages/Supervisor/SupervisorNotificati
 import SupervisorHistory from './RolePages/Supervisor/SupervisorHistory';
 import TaskList from './RolePages/Technician/TaskList';
 import TechDashboard from './RolePages/Technician/TechDashboard';
+import TechnicianNotifications from './RolePages/Technician/TechnicianNotifications';
 import TechLayout from './RolePages/Technician/TechLayout';
 import Chat from './RolePages/Admin/Chat';
 import DashboardWrapper from './DashboardWrapper';
@@ -46,6 +49,8 @@ function App() {
           <Route path="/ticket" element={<Ticket />} />
           <Route path="/request-service" element={<RequestService />} />
           <Route path="/notifications" element={<Notifications />} />
+          <Route path="/payments" element={<Payments />} />
+          <Route path="/payment/:ticketId" element={<PaymentPage />} />
           <Route path="/history" element={<History />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/admin/manage-accounts" element={<ManageAccounts />} />
@@ -67,6 +72,7 @@ function App() {
         <Route element={<TechLayout />}>
           <Route path="/technician/tasks" element={<TaskList />} />
           <Route path="/technician-dashboard" element={<TechDashboard />} />
+          <Route path="/technician/notifications" element={<TechnicianNotifications />} />
           <Route path="/technician/chat" element={<Chat />} />
         </Route>
       </Routes>

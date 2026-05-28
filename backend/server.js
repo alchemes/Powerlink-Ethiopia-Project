@@ -67,7 +67,8 @@ app.get('/', (req, res) => {
       users: '/api/users',
       outages: '/api/outages',
       serviceRequests: '/api/service-requests',
-      uploads: '/api/uploads'
+      uploads: '/api/uploads',
+      payments: '/api/payments'
     }
   });
 });
@@ -84,6 +85,7 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/outages', require('./routes/outages'));
 app.use('/api/service-requests', require('./routes/service-requests'));
 app.use('/api/uploads', require('./routes/uploads'));
+app.use('/api/payments', require('./routes/payments'));
 app.use('/api/chat', require('./routes/chat'));
 
 // Server-Sent Events endpoint for service-requests (supervisor clients can subscribe)
