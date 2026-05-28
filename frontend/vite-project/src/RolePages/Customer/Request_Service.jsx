@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
 import NewConnection from './NewConnection';
+import Relocation from './Relocation';
 
 const RequestService = () => {
     const navigate = useNavigate();
@@ -362,30 +363,8 @@ const RequestService = () => {
     return (
         <div className="max-w-4xl mx-auto">
             {/* Header */}
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold text-gray-800 mb-2">Request Service</h1>
-                <p className="text-gray-600">Select and request additional services</p>
-            </div>
-
-            {/* Steps */}
-            <div className="flex justify-between mb-8 max-w-2xl">
-                <div className={`text-center ${step >= 1 ? 'text-blue-600' : 'text-gray-400'}`}>
-                    <div className="w-10 h-10 mx-auto rounded-full border-2 flex items-center justify-center mb-2 border-blue-600">1</div>
-                    <div className="font-medium">Select Service</div>
-                </div>
-                <div className={`text-center ${step >= 2 ? 'text-blue-600' : 'text-gray-400'}`}>
-                    <div className="w-10 h-10 mx-auto rounded-full border-2 flex items-center justify-center mb-2">2</div>
-                    <div className="font-medium">Fill Form</div>
-                </div>
-                <div className={`text-center ${step >= 3 ? 'text-blue-600' : 'text-gray-400'}`}>
-                    <div className="w-10 h-10 mx-auto rounded-full border-2 flex items-center justify-center mb-2">3</div>
-                    <div className="font-medium">Submit</div>
-                </div>
-            </div>
-
-            {/* Step 1: Select Service */}
-            {step === 1 && (
-                <div className="bg-white rounded-xl shadow p-6">
+                {step === 1 && (
+                <div className="mb-8">
                     <h2 className="text-xl font-bold mb-6">Choose a Service</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {services.map((service) => (
@@ -410,7 +389,7 @@ const RequestService = () => {
                         ))}
                     </div>
                 </div>
-            )}
+                )}
 
             {/* Step 2: Service Form */}
             {step === 2 && (
@@ -427,6 +406,10 @@ const RequestService = () => {
                     {selectedService === 'new-service' ? (
                         <div>
                             <NewConnection />
+                        </div>
+                    ) : selectedService === 'relocation' ? (
+                        <div>
+                            <Relocation initialFormData={{ fullName: '', phone: '' }} />
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit}>

@@ -12,8 +12,6 @@ const NewConnection = () => {
 
   const [formData, setFormData] = useState({
     fullName: '',
-    idType: 'national_id',
-    idNumber: '',
     city: 'Addis Ababa',
     subCity: '',
     woreda: '',
@@ -35,7 +33,7 @@ const NewConnection = () => {
     const newErrors = {};
     if (!formData.fullName) newErrors.fullName = 'Full name is required';
     if (!formData.phone) newErrors.phone = 'Phone is required';
-    if (!formData.idNumber) newErrors.idNumber = 'ID number is required';
+    
     if (!formData.idCopy) newErrors.idCopy = 'ID copy is required';
     if (!formData.proofOfOwnership) newErrors.proofOfOwnership = 'Proof of ownership or lease is required';
     if (!formData.buildingPermit) newErrors.buildingPermit = 'Building permit is required';
@@ -66,8 +64,6 @@ const NewConnection = () => {
         serviceType: 'new-service',
         phone: formData.phone,
         fullName: formData.fullName,
-        idType: formData.idType,
-        idNumber: formData.idNumber,
         address: {
           city: formData.city,
           subCity: formData.subCity,
@@ -121,21 +117,7 @@ const NewConnection = () => {
           {errors.fullName && <p className="text-red-500 text-sm mt-1">{errors.fullName}</p>}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block mb-2 font-medium">ID Type</label>
-            <select className="w-full p-3 border rounded" value={formData.idType} onChange={e => setFormData({ ...formData, idType: e.target.value })}>
-              <option value="national_id">National ID</option>
-              <option value="passport">Passport</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label className="block mb-2 font-medium">ID Number</label>
-            <input className="w-full p-3 border rounded" value={formData.idNumber} onChange={e => setFormData({ ...formData, idNumber: e.target.value })} />
-            {errors.idNumber && <p className="text-red-500 text-sm mt-1">{errors.idNumber}</p>}
-          </div>
-        </div>
+        
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
