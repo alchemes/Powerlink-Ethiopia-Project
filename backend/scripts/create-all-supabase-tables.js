@@ -95,7 +95,7 @@ async function createAllTables() {
                 phone VARCHAR(20) NOT NULL,
                 city VARCHAR(100),
                 woreda VARCHAR(100),
-                kebele VARCHAR(100),
+                subcity VARCHAR(100),
                 house_plot_number VARCHAR(100),
                 nearby_landmark VARCHAR(255),
                 full_address TEXT NOT NULL,

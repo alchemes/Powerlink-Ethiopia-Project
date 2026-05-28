@@ -15,7 +15,7 @@ const createServiceRequestsTable = async () => {
                 phone VARCHAR(20) NOT NULL,
                 city VARCHAR(100) NOT NULL,
                 woreda VARCHAR(100) NOT NULL,
-                kebele VARCHAR(100) NOT NULL,
+                subcity VARCHAR(100) NOT NULL,
                 house_plot_number VARCHAR(100),
                 nearby_landmark TEXT,
                 full_address TEXT NOT NULL,

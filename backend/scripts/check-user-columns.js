@@ -31,7 +31,7 @@ async function checkColumns() {
       'bp_number',
       'city',
       'woreda',
-      'kebele',
+      'subcity',
       'house_plot_number',
       'nearby_landmark',
       'account_type',
@@ -62,7 +62,7 @@ ALTER TABLE users
 ADD COLUMN IF NOT EXISTS bp_number VARCHAR(50),
 ADD COLUMN IF NOT EXISTS city VARCHAR(100),
 ADD COLUMN IF NOT EXISTS woreda VARCHAR(100),
-ADD COLUMN IF NOT EXISTS kebele VARCHAR(3),
+ADD COLUMN IF NOT EXISTS subcity VARCHAR(100),
 ADD COLUMN IF NOT EXISTS house_plot_number VARCHAR(100),
 ADD COLUMN IF NOT EXISTS nearby_landmark VARCHAR(255),
 ADD COLUMN IF NOT EXISTS account_type VARCHAR(20) DEFAULT 'individual',
@@ -72,6 +72,7 @@ ADD COLUMN IF NOT EXISTS organization_type VARCHAR(100);
 CREATE INDEX IF NOT EXISTS idx_users_bp_number ON users(bp_number);
 CREATE INDEX IF NOT EXISTS idx_users_city ON users(city);
 CREATE INDEX IF NOT EXISTS idx_users_woreda ON users(woreda);
+CREATE INDEX IF NOT EXISTS idx_users_subcity ON users(subcity);
 CREATE INDEX IF NOT EXISTS idx_users_account_type ON users(account_type);
       `);
     } else {
