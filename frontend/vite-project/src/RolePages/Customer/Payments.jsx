@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL, { API_ENDPOINTS } from '../../config/api';
 
 const Payments = () => {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const [paymentsStatus, setPaymentsStatus] = useState({});
 
   useEffect(() => {
     (async () => {
@@ -19,6 +21,20 @@ const Payments = () => {
         // Filter tickets that likely require payment
         const candidates = list.filter(t => t.payment_required || t.payment_status === 'unpaid' || t.invoice_amount || t.total_amount);
         setTickets(candidates);
+
+        // Fetch payment status for each candidate
+        const statusMap = {};
+        await Promise.all(candidates.map(async (t) => {
+          try {
+            const id = t.id || t.ticket_id;
+            const res = await fetch(`${API_BASE_URL}/api/payments/by-ticket/${encodeURIComponent(id)}`);
+            const data = await res.json();
+            statusMap[id] = data.success && data.payment ? data.payment.status || 'pending' : 'unpaid';
+          } catch (e) {
+            statusMap[t.id || t.ticket_id] = 'unknown';
+          }
+        }));
+        setPaymentsStatus(statusMap);
       } catch (err) {
         console.error('Failed to load payments list', err);
         setTickets([]);
@@ -27,6 +43,8 @@ const Payments = () => {
       }
     })();
   }, []);
+
+  
 
   if (loading) return <div className="p-6">Loading payments...</div>;
   if (!tickets.length) return <div className="p-6">No payments found.</div>;
@@ -43,7 +61,12 @@ const Payments = () => {
               <div className="text-sm text-gray-700 mt-1">Amount: ETB {t.invoice_amount || t.total_amount || '0.00'}</div>
             </div>
             <div>
-              <Link to={`/payment/${t.id || t.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</Link>
+              <div className="text-sm text-gray-200 mb-1">Status: <span className={`font-semibold ${paymentsStatus[t.id || t.ticket_id] === 'confirmed' ? 'text-green-400' : 'text-yellow-300'}`}>{paymentsStatus[t.id || t.ticket_id] || 'unpaid'}</span></div>
+              {paymentsStatus[t.id || t.ticket_id] === 'confirmed' ? (
+                <button disabled className="px-4 py-2 bg-gray-400 text-white rounded">Paid</button>
+              ) : (
+                <Link to={`/payment/${t.id || t.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</Link>
+              )}
             </div>
           </div>
         ))}

@@ -250,10 +250,37 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
     const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
     if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
 
-    const r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
-    const data = await r.json();
+    let r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+    let data = await r.json().catch(() => null);
     console.log('Chapa verify response for', tx_ref, JSON.stringify(data));
-    if (!data) return res.status(500).json({ success: false, error: 'Empty response from Chapa' });
+
+    // If Chapa didn't recognize the provided identifier (e.g., frontend passed Chapa's `reference`),
+    // try to find a local payment with chapa_reference = tx_ref and, if it has a stored transaction_reference,
+    // re-run verification with that stored tx_ref.
+    if (!data || !data.data) {
+      try {
+        const found = await pool.query(`SELECT * FROM payments WHERE chapa_reference = $1 OR transaction_reference = $1 LIMIT 1`, [tx_ref]);
+        if (found.rows && found.rows.length > 0) {
+          const local = found.rows[0];
+          if (local.transaction_reference && local.transaction_reference !== tx_ref) {
+            // re-run verify with the stored tx_ref
+            const fallbackVerifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(local.transaction_reference)}`;
+            r = await fetchImpl(fallbackVerifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+            data = await r.json().catch(() => null);
+            console.log('Fallback Chapa verify response for', local.transaction_reference, JSON.stringify(data));
+          } else {
+            // No useful tx_ref to verify against; fall through so we can still attempt to update by chapa_reference later
+            data = null;
+          }
+        }
+      } catch (e) {
+        console.error('Error during fallback lookup for chapa reference:', e && e.stack ? e.stack : e);
+      }
+    }
+    if (!data) {
+      // No verification data from Chapa; continue to attempt local updates below (match by chapa_reference)
+      console.warn('Chapa verify returned no data for', tx_ref, '— will attempt local chapa_reference match');
+    }
 
     // Determine success from response shape
     const chapaStatus = data?.data?.status || data?.status || (data?.data && data.data.tx_status);
@@ -261,8 +288,15 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
 
     // update local payment record matching tx_ref; store full response and chapa reference when present
     const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
-    const upd = await pool.query(`UPDATE payments SET status = $1, transaction_reference = COALESCE(transaction_reference,$2), chapa_reference = COALESCE(chapa_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', tx_ref, chapaRef, data]);
-    const payment = upd.rows[0];
+    // Try update by our original tx_ref first
+    let upd = await pool.query(`UPDATE payments SET status = $1, transaction_reference = COALESCE(transaction_reference,$2), chapa_reference = COALESCE(chapa_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', tx_ref, chapaRef, data]);
+    let payment = upd.rows[0];
+    // If no payment found by transaction_reference, try matching by chapa_reference (Chapa's own reference) in case callback provided only that
+    if (!payment && chapaRef) {
+      upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), transaction_reference = COALESCE(transaction_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE chapa_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, tx_ref, data]);
+      payment = upd.rows[0];
+      console.log('Chapa verify matched by chapa_reference for', chapaRef);
+    }
 
     if (success && payment && payment.service_request_id) {
       await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
@@ -280,32 +314,79 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
 router.post('/chapa/webhook', async (req, res) => {
   try {
     const body = req.body || {};
+    console.log('Incoming Chapa webhook payload:', JSON.stringify(body));
+    // Try to extract our tx_ref first; fallback to Chapa's own reference
     const tx_ref = body?.data?.tx_ref || body?.data?.txRef || body?.tx_ref || body?.txRef || null;
-    if (!tx_ref) return res.status(400).json({ success: false, error: 'Missing tx_ref in webhook' });
+    const chapaRefFromBody = body?.data?.reference || body?.data?.reference_id || body?.data?.id || body?.reference || body?.id || null;
 
-    // Prefer server-side verification
-    const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
-    if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
-    const r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
-    const data = await r.json();
-    console.log('Chapa webhook verify response for', tx_ref, JSON.stringify(data));
-    const chapaStatus = data?.data?.status || data?.status;
-    const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized';
+    if (tx_ref) {
+      // Prefer server-side verification when we have tx_ref
+      const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
+      if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
+      const r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+      const data = await r.json();
+      console.log('Chapa webhook verify response for', tx_ref, JSON.stringify(data));
+      const chapaStatus = data?.data?.status || data?.status;
+      const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized';
 
-    // reuse verify logic: update payments table
-    const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
-    const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $4 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, data, tx_ref]);
-    const payment = upd.rows[0];
-    if (success && payment && payment.service_request_id) {
-      await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
-      try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+      // reuse verify logic: update payments table
+      const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
+      const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $4 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, data, tx_ref]);
+      const payment = upd.rows[0];
+      if (success && payment && payment.service_request_id) {
+        await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+        try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+      }
+
+      // respond quickly to webhook
+      return res.json({ success: true });
     }
 
-    // respond quickly to webhook
-    res.json({ success: true });
+    // If no tx_ref present, but Chapa's reference is present in the webhook payload,
+    // trust the webhook payload and update by chapa_reference.
+    if (chapaRefFromBody) {
+      const chapaRef = chapaRefFromBody;
+      // Determine success from payload if possible
+      const chapaStatus = body?.data?.status || body?.status || body?.event || null;
+      const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized' || String(chapaStatus).toLowerCase().includes('success');
+
+      const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE chapa_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, body]);
+      const payment = upd.rows[0];
+      if (success && payment && payment.service_request_id) {
+        await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+        try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+      }
+
+      return res.json({ success: true });
+    }
+
+    return res.status(400).json({ success: false, error: 'Missing tx_ref or chapa reference in webhook' });
   } catch (error) {
     console.error('Error handling Chapa webhook:', error && error.stack ? error.stack : error);
     res.status(500).json({ success: false, error: 'Webhook processing failed' });
+  }
+});
+
+// Get latest payment for a given service request / ticket id
+router.get('/by-ticket/:ticketId', async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    if (!ticketId) return res.status(400).json({ success: false, error: 'Missing ticketId' });
+
+    // Try numeric matches first
+    const maybeInt = !isNaN(parseInt(ticketId, 10)) ? parseInt(ticketId, 10) : null;
+    let result;
+    if (maybeInt) {
+      result = await pool.query(`SELECT * FROM payments WHERE service_request_ticketid_int = $1 OR service_request_id = $1 ORDER BY created_at DESC LIMIT 1`, [maybeInt]);
+      if (result.rows && result.rows.length > 0) return res.json({ success: true, payment: result.rows[0] });
+    }
+
+    // Fallback to text ticket id
+    result = await pool.query(`SELECT * FROM payments WHERE service_request_ticketid = $1 ORDER BY created_at DESC LIMIT 1`, [String(ticketId)]);
+    return res.json({ success: true, payment: result.rows[0] || null });
+  } catch (error) {
+    console.error('Error fetching payment by ticket:', error && error.stack ? error.stack : error);
+    res.status(500).json({ success: false, error: 'Failed to fetch payment' });
   }
 });
 
