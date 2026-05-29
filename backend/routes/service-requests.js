@@ -463,6 +463,8 @@ router.post('/', async (req, res) => {
     if (!dbTableVariant) {
       return res.status(500).json({ success: false, error: 'No service request table found in database' });
     }
+    // Debug: log incoming body to help diagnose missing-field issues
+    try { console.log('Incoming service-request body:', JSON.stringify(req.body)); } catch (e) { console.log('Incoming service-request body (raw):', req.body); }
     // Support both camelCase (from frontend) and snake_case
     const {
       ticket_id,
@@ -489,7 +491,7 @@ router.post('/', async (req, res) => {
     const subCity = req.body.subCity || req.body.subcity || kebele || null;
 
     // Use camelCase values if available, otherwise use snake_case
-    const ticketIdValue = ticketId || ticket_id;
+    let ticketIdValue = ticketId || ticket_id;
     const serviceTypeValue = serviceType || service_type;
     const fullNameValue = fullName || full_name;
     const housePlotNumberValue = housePlotNumber || house_plot_number;
@@ -500,16 +502,26 @@ router.post('/', async (req, res) => {
     // Accept bpNumber / pbNumber for services that require it
     const bpNumber = req.body.bpNumber || req.body.pbNumber || null;
 
-    // Validate required fields
-    if (!ticketIdValue || !serviceTypeValue || !fullNameValue || !phone || !fullAddressValue) {
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required fields'
-      });
+    // If ticket id not provided by client, generate one so clients don't need to create it
+    if (!ticketIdValue) {
+      ticketIdValue = `SR-${(serviceTypeValue || 'REQ')}-${Date.now()}`;
     }
 
-    // Certain service types require a BP/PB number
-    const requiresBp = ['name-change', 'relocation', 'tariff-change', 'meter-separation'];
+    // Validate required fields.
+    // For relocation requests, `fullName`, `phone`, and `description` are optional.
+    if (!serviceTypeValue) {
+      return res.status(400).json({ success: false, error: 'Missing required fields' });
+    }
+
+    const isRelocation = serviceTypeValue === 'relocation';
+    if (!isRelocation) {
+      if (!fullNameValue || !phone || !fullAddressValue) {
+        return res.status(400).json({ success: false, error: 'Missing required fields' });
+      }
+    }
+
+    // Certain service types require a BP/PB number (relocation is exempt)
+    const requiresBp = ['name-change', 'tariff-change', 'meter-separation'];
     if (requiresBp.includes(serviceTypeValue) && !bpNumber) {
       return res.status(400).json({ success: false, error: 'bpNumber is required for selected service type' });
     }
@@ -658,65 +670,35 @@ router.post('/', async (req, res) => {
     try {
       const relocation = req.body.relocation || req.body.relocationDetails || null;
       if (relocation) {
+        // Normalize values
+        const newSubcity = relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null;
+        const newHouse = relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null;
+        const newWoreda = relocation.newWoreda || relocation.new_woreda || null;
+        const nearby = relocation.nearbyLandmark || relocation.nearby_landmark || null;
+        const reason = relocation.reason || relocation.relocation_reason || null;
+        const supporting = JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []);
+        const docs = JSON.stringify(relocation.documents || []);
+        const statusVal = relocation.status || 'pending';
+
         if (dbTableVariant === 'new') {
-          try {
-            await pool.query(
-              `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-              [
-                created.id,
-                String(created.id),
-                created.created_by || created.userid || created.userID || null,
-                relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
-                relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
-                relocation.newWoreda || relocation.new_woreda || null,
-                relocation.nearbyLandmark || relocation.nearby_landmark || null,
-                relocation.reason || relocation.relocation_reason || null,
-                JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
-                JSON.stringify(relocation.documents || []),
-                relocation.status || null
-              ]
-            );
-          } catch (e) {
-            console.warn('Failed to insert relocation_requests with service_request_id:', e.message);
-            // fall through to legacy attempt if possible
-            if (created.ticketid) {
-              await pool.query(
-                `INSERT INTO relocation_requests (ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-                [
-                  created.ticketid,
-                  created.userid || created.userID || null,
-                  relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
-                  relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
-                  relocation.newWoreda || relocation.new_woreda || null,
-                  relocation.nearbyLandmark || relocation.nearby_landmark || null,
-                  relocation.reason || relocation.relocation_reason || null,
-                  JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
-                  JSON.stringify(relocation.documents || []),
-                  relocation.status || null
-                ]
-              );
-            }
-          }
-        } else {
-          // legacy: insert using ticketid
-          const ticket = created.ticketid || created.ticket_id || created.id;
+          const serviceRequestId = created.id || null;
+          const ticketVal = created.ticketid || String(created.id || '') || null;
+          const userId = created.created_by || created.userid || created.userID || null;
+
           await pool.query(
-            `INSERT INTO relocation_requests (ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-            [
-              ticket,
-              created.userid || created.userID || null,
-              relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
-              relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
-              relocation.newWoreda || relocation.new_woreda || null,
-              relocation.nearbyLandmark || relocation.nearby_landmark || null,
-              relocation.reason || relocation.relocation_reason || null,
-              JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
-              JSON.stringify(relocation.documents || []),
-              relocation.status || null
-            ]
+            `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [serviceRequestId, ticketVal, userId, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
+          );
+        } else {
+          // legacy: service_request_id may be unknown; store ticket_id instead
+          const ticket = created.ticketid || created.ticket_id || created.id || null;
+          const userId = created.userid || created.userID || null;
+
+          await pool.query(
+            `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [null, ticket, userId, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
           );
         }
       }
