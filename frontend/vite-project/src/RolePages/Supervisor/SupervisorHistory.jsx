@@ -1,77 +1,64 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Calendar, MapPin, User, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import { Calendar, MapPin, User, CheckCircle, Clock, AlertCircle, RefreshCw } from 'lucide-react';
+import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL from '../../config/api';
 
 const SupervisorHistory = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
-    const [historyItems] = useState([
-        {
-            id: 1,
-            type: 'task_completed',
-            title: 'Task Completed: Inspect Transformer',
-            technician: 'John Smith',
-            location: 'Main Street, Sector 1',
-            date: '2024-05-05',
-            time: '14:30',
-            status: 'completed',
-            description: 'Transformer inspection completed successfully. No issues found.'
-        },
-        {
-            id: 2,
-            type: 'task_assigned',
-            title: 'Task Assigned: Power Line Repair',
-            technician: 'Mike Johnson',
-            location: 'Sector 5, Downtown',
-            date: '2024-05-04',
-            time: '10:15',
-            status: 'in-progress',
-            description: 'Assigned urgent power line repair task due to storm damage.'
-        },
-        {
-            id: 3,
-            type: 'document_validated',
-            title: 'Document Validated',
-            technician: 'Sarah Williams',
-            location: 'Residential Area',
-            date: '2024-05-03',
-            time: '09:45',
-            status: 'completed',
-            description: 'Installation documents for new meter validated and approved.'
-        },
-        {
-            id: 4,
-            type: 'task_completed',
-            title: 'Task Completed: Cable Installation',
-            technician: 'Tom Brown',
-            location: 'Industrial Zone',
-            date: '2024-05-02',
-            time: '16:20',
-            status: 'completed',
-            description: 'Underground cable installation completed on schedule.'
-        },
-        {
-            id: 5,
-            type: 'task_assigned',
-            title: 'Task Assigned: Meter Replacement',
-            technician: 'Lisa Davis',
-            location: 'Commercial District',
-            date: '2024-05-01',
-            time: '11:00',
-            status: 'pending',
-            description: 'Assigned smart meter replacement for commercial customer.'
-        },
-        {
-            id: 6,
-            type: 'report_generated',
-            title: 'Weekly Report Generated',
-            technician: 'System',
-            location: 'All Sectors',
-            date: '2024-04-29',
-            time: '08:00',
-            status: 'completed',
-            description: 'Weekly performance report generated with all task statistics.'
+    const [historyItems, setHistoryItems] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchHistory = async () => {
+        try {
+            setLoading(true);
+            const res = await fetch(API_ENDPOINTS.serviceRequests.base);
+            const data = await res.json();
+            
+            if (data.success) {
+                const mapped = data.requests.map(sr => {
+                    const isCompleted = sr.status === 'completed' || sr.status === 'resolved';
+                    const isAssigned = sr.status === 'assigned' || sr.status === 'approved' || sr.status === 'in_progress';
+                    
+                    let type = 'report_generated';
+                    if (isCompleted) type = 'task_completed';
+                    else if (isAssigned) type = 'task_assigned';
+                    else type = 'document_validated';
+
+                    return {
+                        id: sr.id,
+                        type,
+                        title: `${sr.ticket_id} - ${sr.service_type}`,
+                        technician: sr.assigned_to_username || sr.requested_by_name || 'System / Unassigned',
+                        location: sr.subcity || sr.city || 'N/A',
+                        date: new Date(sr.updated_at || sr.created_at).toLocaleDateString(),
+                        time: new Date(sr.updated_at || sr.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        status: sr.status,
+                        description: `Status updated to ${sr.status.replace('_', ' ').toUpperCase()}`,
+                        rawDate: new Date(sr.updated_at || sr.created_at)
+                    };
+                });
+                
+                mapped.sort((a, b) => b.rawDate - a.rawDate);
+                setHistoryItems(mapped);
+            }
+        } catch (error) {
+            console.error('Failed to fetch supervisor history:', error);
+        } finally {
+            setLoading(false);
         }
-    ]);
+    };
+
+    useEffect(() => {
+        fetchHistory();
+
+        const eventSource = new EventSource(`${API_BASE_URL}/api/events/notifications`);
+        eventSource.addEventListener('notification', () => {
+            fetchHistory();
+        });
+
+        return () => eventSource.close();
+    }, []);
 
     const getTypeIcon = (type) => {
         switch (type) {
@@ -119,18 +106,31 @@ const SupervisorHistory = () => {
     return (
         <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'}`}>
             {/* Header */}
-            <div className="mb-8">
-                <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
-                    History
-                </h1>
-                <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
-                    View all activities and completed tasks
-                </p>
+            <div className="mb-8 flex justify-between items-end">
+                <div>
+                    <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
+                        History
+                    </h1>
+                    <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
+                        View all activities and completed tasks
+                    </p>
+                </div>
+                <button 
+                    onClick={fetchHistory}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg ${darkMode ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-white text-gray-700 border hover:bg-gray-50'}`}
+                >
+                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                    Refresh
+                </button>
             </div>
 
             {/* Timeline */}
             <div className="space-y-6">
-                {historyItems.map((item, index) => (
+                {loading ? (
+                    <div className="text-center py-12 text-gray-500">Loading history...</div>
+                ) : historyItems.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500">No history available.</div>
+                ) : historyItems.map((item, index) => (
                     <div key={item.id} className="flex gap-6">
                         {/* Timeline Line */}
                         <div className="flex flex-col items-center">

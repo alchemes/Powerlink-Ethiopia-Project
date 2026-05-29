@@ -38,6 +38,42 @@ router.get('/', async (req, res) => {
   }
 });
 
+// Get outages reported by a specific user
+router.get('/user/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const result = await pool.query(`
+      SELECT 
+        id, 
+        title, 
+        description, 
+        outage_type, 
+        urgency, 
+        status,
+        latitude,
+        longitude,
+        address,
+        estimated_affected,
+        created_at,
+        updated_at
+      FROM outage_reports 
+      WHERE reported_by = $1
+      ORDER BY created_at DESC
+    `, [userId]);
+
+    res.json({
+      success: true,
+      outages: result.rows
+    });
+  } catch (error) {
+    console.error('Error fetching user outages:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch user outages' 
+    });
+  }
+});
+
 // Create new outage report
 router.post('/', async (req, res) => {
   try {

@@ -1,71 +1,84 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Clock, CheckCircle, AlertCircle, MapPin, User, Calendar } from 'lucide-react';
+import { Clock, CheckCircle, AlertCircle, MapPin, User, Calendar, RefreshCw } from 'lucide-react';
+import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL from '../../config/api';
 
 const History = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
-    const [historyData] = useState([
-        {
-            id: 1,
-            type: 'service_request',
-            title: 'Service Request Completed',
-            description: 'Meter installation at residential area',
-            location: 'Bole, Addis Ababa',
-            status: 'completed',
-            date: '2024-01-15',
-            time: '14:30',
-            technician: 'Tech-023 (Michael T.)',
-            ticketId: 'SR-2024-001'
-        },
-        {
-            id: 2,
-            type: 'outage_report',
-            title: 'Power Outage Reported',
-            description: 'Complete power outage in the area',
-            location: 'Megenagna, Addis Ababa',
-            status: 'resolved',
-            date: '2024-01-12',
-            time: '10:15',
-            technician: 'Tech-045 (David M.)',
-            ticketId: 'OUT-2024-00123'
-        },
-        {
-            id: 3,
-            type: 'service_request',
-            title: 'Transformer Repair',
-            description: 'Transformer maintenance and repair',
-            location: 'Kirkos, Addis Ababa',
-            status: 'completed',
-            date: '2024-01-08',
-            time: '09:45',
-            technician: 'Tech-023 (Michael T.)',
-            ticketId: 'SR-2024-002'
-        },
-        {
-            id: 4,
-            type: 'outage_report',
-            title: 'Partial Power Outage',
-            description: 'Flickering lights reported',
-            location: 'Gurd Shola, Addis Ababa',
-            status: 'resolved',
-            date: '2024-01-05',
-            time: '16:20',
-            technician: 'Tech-067 (John K.)',
-            ticketId: 'OUT-2024-00122'
-        },
-        {
-            id: 5,
-            type: 'service_request',
-            title: 'Line Maintenance',
-            description: 'Power line inspection and maintenance',
-            location: 'Addis Central, Addis Ababa',
-            status: 'completed',
-            date: '2024-01-01',
-            time: '11:00',
-            technician: 'Tech-089 (Sarah M.)',
-            ticketId: 'SR-2024-003'
-        },
-    ]);
+    const [historyData, setHistoryData] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchHistory = async () => {
+        try {
+            setLoading(true);
+            const userStr = localStorage.getItem('user');
+            const user = userStr ? JSON.parse(userStr) : null;
+            const userId = user?.id || user?.userID;
+
+            if (!userId) return;
+
+            // Fetch Service Requests
+            const srRes = await fetch(API_ENDPOINTS.serviceRequests.byUser(userId));
+            const srData = await srRes.json();
+            const requests = srData.success ? srData.tickets : [];
+
+            // Fetch Outages
+            const outRes = await fetch(API_ENDPOINTS.outages.byUser(userId));
+            const outData = await outRes.json();
+            const outages = outData.success ? outData.outages : [];
+
+            // Combine and format
+            const combined = [
+                ...requests.map(sr => ({
+                    id: `sr_${sr.id}`,
+                    type: 'service_request',
+                    title: `Service Request: ${sr.service_type}`,
+                    description: sr.full_name ? `Requested for ${sr.full_name}` : 'Service Request',
+                    location: sr.subcity || sr.city || 'N/A',
+                    status: sr.status,
+                    date: new Date(sr.created_at).toLocaleDateString(),
+                    time: new Date(sr.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    technician: sr.assigned_to_username || 'Unassigned',
+                    ticketId: sr.ticket_id,
+                    rawDate: new Date(sr.created_at)
+                })),
+                ...outages.map(out => ({
+                    id: `out_${out.id}`,
+                    type: 'outage_report',
+                    title: out.title,
+                    description: out.description,
+                    location: out.address || 'N/A',
+                    status: out.status,
+                    date: new Date(out.created_at).toLocaleDateString(),
+                    time: new Date(out.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    technician: 'N/A',
+                    ticketId: `OUT-${out.id}`,
+                    rawDate: new Date(out.created_at)
+                }))
+            ];
+
+            // Sort by date descending
+            combined.sort((a, b) => b.rawDate - a.rawDate);
+            setHistoryData(combined);
+        } catch (error) {
+            console.error('Failed to fetch history:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchHistory();
+
+        // Real-time updates via SSE
+        const eventSource = new EventSource(`${API_BASE_URL}/api/events/notifications`);
+        eventSource.addEventListener('notification', () => {
+            fetchHistory(); // Refetch on any notification
+        });
+
+        return () => eventSource.close();
+    }, []);
 
     const getStatusColor = (status) => {
         if (darkMode) {
@@ -107,18 +120,31 @@ const History = () => {
         <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6`}>
             <div className="max-w-5xl mx-auto">
                 {/* Header */}
-                <div className="mb-8">
-                    <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
-                        Service History
-                    </h1>
-                    <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
-                        View all your past service requests and outage reports
-                    </p>
+                <div className="mb-8 flex justify-between items-end">
+                    <div>
+                        <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
+                            Service History
+                        </h1>
+                        <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
+                            View all your past service requests and outage reports
+                        </p>
+                    </div>
+                    <button 
+                        onClick={fetchHistory}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg ${darkMode ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-white text-gray-700 border hover:bg-gray-50'}`}
+                    >
+                        <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
                 </div>
 
                 {/* Timeline */}
                 <div className="space-y-4">
-                    {historyData.map((item, index) => (
+                    {loading ? (
+                        <div className="text-center py-12 text-gray-500">Loading history...</div>
+                    ) : historyData.length === 0 ? (
+                        <div className="text-center py-12 text-gray-500">No history available.</div>
+                    ) : historyData.map((item, index) => (
                         <div
                             key={item.id}
                             className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200'} rounded-xl p-6 border transition-all hover:shadow-lg`}

@@ -100,6 +100,17 @@ const AdminDashboard = () => {
         }
 
         loadDashboard();
+
+        const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+        const eventSource = new EventSource(`${API_BASE}/api/events/notifications`);
+        eventSource.addEventListener('notification', () => {
+            loadDashboard();
+        });
+        eventSource.addEventListener('new-request', () => {
+            loadDashboard();
+        });
+
+        return () => eventSource.close();
     }, []);
 
     return (

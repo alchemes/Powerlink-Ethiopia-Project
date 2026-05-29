@@ -40,6 +40,7 @@ export const API_ENDPOINTS = {
   // Outages
   outages: {
     base: `${API_BASE_URL}/api/outages`,
+    byUser: (userId) => `${API_BASE_URL}/api/outages/user/${userId}`,
   },
   
   // Users

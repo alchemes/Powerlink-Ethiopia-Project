@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     ClipboardList,
     MapPin,
@@ -15,51 +15,63 @@ import {
     Upload,
     Eye
 } from 'lucide-react';
+import API_BASE_URL from '../../config/api';
 
 const TaskList = () => {
     const [selectedTask, setSelectedTask] = useState(null);
     const [taskStatus, setTaskStatus] = useState('');
-    const [tasks, setTasks] = useState([
-        {
-            id: 'T-00123',
-            type: 'Outage Repair',
-            location: 'Bole, Street 123',
-            customer: 'St. Mary Hospital',
-            priority: 'High',
-            timeSlot: '10:00 - 12:00',
-            status: 'assigned',
-            details: 'Complete power outage in ICU wing. Emergency backup engaged.',
-            technicianNotes: '',
-            assignedDate: 'Today',
-            estimatedDuration: '2 hours'
-        },
-        {
-            id: 'T-00124',
-            type: 'Meter Installation',
-            location: 'Megenagna, Block 5',
-            customer: 'Residential - A. Johnson',
-            priority: 'Medium',
-            timeSlot: '14:00 - 16:00',
-            status: 'assigned',
-            details: 'New smart meter installation. Customer present on site.',
-            technicianNotes: '',
-            assignedDate: 'Today',
-            estimatedDuration: '1.5 hours'
-        },
-        {
-            id: 'T-00125',
-            type: 'Line Maintenance',
-            location: 'Kirkos Subcity',
-            customer: 'Multiple Residents',
-            priority: 'Low',
-            timeSlot: 'Tomorrow 08:00 - 10:00',
-            status: 'pending',
-            details: 'Routine line inspection and maintenance.',
-            technicianNotes: '',
-            assignedDate: 'Tomorrow',
-            estimatedDuration: '2 hours'
-        },
-    ]);
+    const [tasks, setTasks] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchTasks = async () => {
+        try {
+            setLoading(true);
+            const userStr = localStorage.getItem('user');
+            const user = userStr ? JSON.parse(userStr) : null;
+            const userId = user?.id || user?.userID;
+
+            if (!userId) return;
+
+            const res = await fetch(`${API_BASE_URL}/api/service-requests`);
+            const data = await res.json();
+            
+            if (data.success) {
+                const techTasks = data.requests.filter(req => req.assigned_to === userId);
+                const mapped = techTasks.map(req => ({
+                    id: req.ticket_id || req.id,
+                    realId: req.id,
+                    type: req.service_type,
+                    location: req.subcity || req.city || 'N/A',
+                    customer: req.requested_by_name || 'System / Unassigned',
+                    priority: req.priority ? req.priority.charAt(0).toUpperCase() + req.priority.slice(1) : 'Medium',
+                    timeSlot: new Date(req.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    status: req.status || 'pending',
+                    details: 'Service Request assigned by supervisor.',
+                    technicianNotes: '',
+                    assignedDate: new Date(req.created_at).toLocaleDateString(),
+                    estimatedDuration: 'N/A',
+                    rawDate: new Date(req.created_at)
+                }));
+                
+                mapped.sort((a, b) => b.rawDate - a.rawDate);
+                setTasks(mapped);
+            }
+        } catch (error) {
+            console.error('Failed to fetch tasks:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchTasks();
+
+        const eventSource = new EventSource(`${API_BASE_URL}/api/events/notifications`);
+        eventSource.addEventListener('notification', fetchTasks);
+        eventSource.addEventListener('new-request', fetchTasks);
+
+        return () => eventSource.close();
+    }, []);
 
     const statusOptions = [
         'Traveling to Site',
@@ -117,7 +129,7 @@ const TaskList = () => {
     };
 
     // UC-12 Step 4: If no tasks
-    if (tasks.length === 0) {
+    if (!loading && tasks.length === 0) {
         return (
             <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
                 <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md text-center">
@@ -155,7 +167,9 @@ const TaskList = () => {
 
                             {/* UC-12 Step 3: Technician views tasks and locations */}
                             <div className="space-y-4">
-                                {tasks.map(task => (
+                                {loading ? (
+                                    <div className="text-center py-8 text-gray-500">Loading tasks...</div>
+                                ) : tasks.map(task => (
                                     <div
                                         key={task.id}
                                         className={`p-4 border rounded-lg cursor-pointer hover:bg-gray-50 ${selectedTask?.id === task.id ? 'border-blue-500 bg-blue-50' : ''}`}
