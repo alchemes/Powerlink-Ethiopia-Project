@@ -76,7 +76,7 @@ router.get('/admin', async (req, res) => {
 // Create new announcement (admin only)
 router.post('/', async (req, res) => {
   try {
-    const { title, content, type = 'info', priority = 1, expires_at, created_by, start_date, start_time, start_at, is_active } = req.body;
+    const { title, content, type = 'info', priority = 1, expires_at, created_by, start_date, start_time, start_at, is_active, target = 'all' } = req.body;
 
     // Validate required fields
     if (!title || !content) {
@@ -98,6 +98,37 @@ router.post('/', async (req, res) => {
       RETURNING *
     `, [title, content, type, priority, startAtVal || null, expires_at || null, is_active, created_by || null]);
 
+    const sse = require('../sse');
+    
+    // Create notifications for targeted users
+    let userQuery = '';
+    if (target === 'all') {
+      userQuery = 'SELECT id, role FROM users';
+    } else if (target === 'customers') {
+      userQuery = "SELECT id, role FROM users WHERE role = 'customer'";
+    } else if (target === 'special') {
+      userQuery = "SELECT id, role FROM users WHERE role = 'business'";
+    }
+
+    if (userQuery) {
+      const users = await pool.query(userQuery);
+      for (const u of users.rows) {
+        await pool.query(
+          "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
+          [u.id, type, title, content]
+        );
+      }
+    }
+
+    // Broadcast via SSE
+    let targetRole = null;
+    if (target === 'customers') targetRole = 'customer';
+    if (target === 'special') targetRole = 'business';
+    
+    sse.broadcast('notification', {
+      type, title, message: content, time: new Date()
+    }, null, targetRole);
+
     res.status(201).json({
       success: true,
       message: 'Announcement created successfully',
@@ -107,7 +138,8 @@ router.post('/', async (req, res) => {
     console.error('Error creating announcement:', error);
     res.status(500).json({ 
       success: false, 
-      error: 'Failed to create announcement' 
+      error: 'Failed to create announcement',
+      details: error.message
     });
   }
 });

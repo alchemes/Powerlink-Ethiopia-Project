@@ -6,6 +6,7 @@ import {
     ChevronRight, Eye, Edit, Trash2, Server, Menu, Moon, Sun, User, Calendar, HelpCircle,
     PieChart as PieChartIcon, LineChart as LineChartIcon, Map, Camera, X, LogOut, Lock, UserCog, Palette
 } from 'lucide-react';
+import { useNotifications } from '../../hooks/useNotifications';
 
 const AdminLayout = () => {
     const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -27,6 +28,9 @@ const AdminLayout = () => {
     const [showMap, setShowMap] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
+    
+    const notificationData = useNotifications();
+    const { unreadCount } = notificationData;
 
     // Check authentication on mount
     React.useEffect(() => {
@@ -257,11 +261,20 @@ const AdminLayout = () => {
                         >
                             {darkMode ? <Sun size={20} /> : <Moon size={20} />}
                         </button>
-                        <button className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition relative`}>
+                        <button 
+                            onClick={() => {
+                                if (userRole === 'customer') navigate('/notifications');
+                                else if (userRole === 'supervisor') navigate('/supervisor/notifications');
+                                else navigate('/admin/notices');
+                            }}
+                            className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition relative`}
+                        >
                             <Bell size={20} />
-                            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">
-                                3
-                            </span>
+                            {unreadCount > 0 && (
+                                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center font-bold">
+                                    {unreadCount > 99 ? '99+' : unreadCount}
+                                </span>
+                            )}
                         </button>
                         <button 
                             onClick={() => setShowSettings(!showSettings)}
@@ -348,7 +361,7 @@ const AdminLayout = () => {
 
                 {/* Page Content */}
                 <div className="p-6">
-                    <Outlet context={{ darkMode, showOutageForm, setShowOutageForm, showMap, setShowMap }} />
+                    <Outlet context={{ darkMode, showOutageForm, setShowOutageForm, showMap, setShowMap, ...notificationData }} />
                 </div>
             </div>
 

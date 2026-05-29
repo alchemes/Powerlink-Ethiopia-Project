@@ -1,29 +1,17 @@
 import React, { useState } from 'react';
 import { Bell, X, Check, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
-
-const sampleNotifications = [
-    { id: 1, type: 'New Task Assigned', title: 'New work order T-201 assigned', desc: 'Assigned by Supervisor A', time: '2m ago', urgent: false, read: false },
-    { id: 2, type: 'Task Updated', title: 'Time changed for T-198', desc: 'Rescheduled to 11:00 AM', time: '1h ago', urgent: false, read: false },
-    { id: 3, type: 'Urgent Request', title: 'Urgent outage reported nearby', desc: 'High priority: restore service', time: '3h ago', urgent: true, read: false },
-    { id: 4, type: 'Customer Cancelled', title: 'Customer cancelled T-190', desc: 'Customer no longer needs visit', time: 'Yesterday', urgent: false, read: true },
-    { id: 5, type: 'Schedule Reminder', title: 'Reminder: T-201 at 09:00', desc: 'Prepare tools and report', time: 'Today', urgent: false, read: false }
-];
+import { useNotifications } from '../../hooks/useNotifications';
+import { useOutletContext } from 'react-router-dom';
 
 const TechnicianNotifications = () => {
-    const [notifications, setNotifications] = useState(sampleNotifications);
+    const contextData = useOutletContext() || {};
+    const darkMode = contextData.darkMode ?? true;
+    
+    const hookData = useNotifications();
+    const { notifications, unreadCount, markAsRead, deleteNotification, clearAll } = contextData.notifications ? contextData : hookData;
     const [filter, setFilter] = useState('all');
 
-    const markRead = (id) => {
-        setNotifications(notifications.map(n => n.id === id ? { ...n, read: true } : n));
-    };
-
-    const removeNotification = (id) => {
-        setNotifications(notifications.filter(n => n.id !== id));
-    };
-
-    const clearAll = () => setNotifications([]);
-
-    const filtered = notifications.filter(n => filter === 'all' ? true : (filter === 'unread' ? !n.read : n.type === filter));
+    const filtered = notifications.filter(n => filter === 'all' ? true : (filter === 'unread' ? !n.is_read : n.type === filter));
 
     const types = ['all','unread','New Task Assigned','Task Updated','Urgent Request','Customer Cancelled','Schedule Reminder'];
 
@@ -64,15 +52,15 @@ const TechnicianNotifications = () => {
                                     <div className="flex-1">
                                         <div className="flex items-center space-x-2">
                                             <h3 className={`font-semibold ${n.urgent ? 'text-red-600' : 'text-gray-800'}`}>{n.title}</h3>
-                                            <span className="text-xs text-gray-400">{n.time}</span>
-                                            {!n.read && <span className="ml-2 text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">New</span>}
+                                            <span className="text-xs text-gray-400">{new Date(n.created_at).toLocaleString()}</span>
+                                            {!n.is_read && <span className="ml-2 text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">New</span>}
                                         </div>
-                                        <div className="text-sm text-gray-500 mt-1">{n.desc}</div>
+                                        <div className="text-sm text-gray-500 mt-1">{n.message}</div>
                                         <div className="text-xs text-gray-400 mt-2">Type: {n.type}</div>
                                     </div>
                                     <div className="flex flex-col items-end ml-4 space-y-2">
-                                        {!n.read && <button onClick={() => markRead(n.id)} className="px-3 py-1 bg-green-50 text-green-600 rounded text-sm flex items-center"><Check className="mr-2"/>Mark read</button>}
-                                        <button onClick={() => removeNotification(n.id)} className="px-3 py-1 bg-red-50 text-red-600 rounded text-sm flex items-center"><X className="mr-2"/>Dismiss</button>
+                                        {!n.is_read && !n.is_global && <button onClick={() => markAsRead(n.id)} className="px-3 py-1 bg-green-50 text-green-600 rounded text-sm flex items-center"><Check className="mr-2"/>Mark read</button>}
+                                        <button onClick={() => deleteNotification(n.id)} className="px-3 py-1 bg-red-50 text-red-600 rounded text-sm flex items-center"><X className="mr-2"/>Dismiss</button>
                                     </div>
                                 </div>
                             ))

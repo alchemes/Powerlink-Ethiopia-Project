@@ -99,12 +99,15 @@ app.use('/api/new-connections', require('./routes/new-connections'));
 app.use('/api/uploads', require('./routes/uploads'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/chat', require('./routes/chat'));
+app.use('/api/notifications', require('./routes/notifications'));
 
 // Server-Sent Events endpoint for service-requests (supervisor clients can subscribe)
 const sse = require('./sse');
 app.get('/api/events/service-requests', (req, res) => sse.addClient(req, res));
 // SSE endpoint for chat events
 app.get('/api/events/chat', (req, res) => sse.addClient(req, res));
+// SSE endpoint for notifications
+app.get('/api/events/notifications', (req, res) => sse.addClient(req, res));
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import TechnicianSidebar from '../../Navbar/TechnicianSidebar';
 import { Bell, Settings, Sun, Moon, User, LogOut, Globe } from 'lucide-react';
+import { useNotifications } from '../../hooks/useNotifications';
 
 const TechLayout = () => {
     const [showSettings, setShowSettings] = useState(false);
@@ -18,6 +19,9 @@ const TechLayout = () => {
     const [darkMode, setDarkMode] = useState(getInitialDark);
     const [lang, setLang] = useState(localStorage.getItem('lang') || 'en');
     const navigate = useNavigate();
+    
+    const notificationData = useNotifications();
+    const { unreadCount } = notificationData;
 
     useEffect(() => {
         const token = localStorage.getItem('token');
@@ -73,9 +77,16 @@ const TechLayout = () => {
                         <button onClick={toggleTheme} className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition`}>
                             {darkMode ? <Sun size={20} /> : <Moon size={20} />}
                         </button>
-                        <button className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition relative`}>
+                        <button 
+                            onClick={() => navigate('/technician/notifications')}
+                            className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition relative`}
+                        >
                             <Bell size={20} />
-                            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">3</span>
+                            {unreadCount > 0 && (
+                                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center font-bold">
+                                    {unreadCount > 99 ? '99+' : unreadCount}
+                                </span>
+                            )}
                         </button>
                         <button onClick={toggleLang} className={`${darkMode ? 'text-gray-300 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition flex items-center space-x-2 px-2 py-1 rounded`}> 
                             <Globe size={16} />
@@ -112,7 +123,7 @@ const TechLayout = () => {
                 </div>
 
                 <div className="p-6">
-                    <Outlet />
+                    <Outlet context={{ darkMode, ...notificationData }} />
                 </div>
             </div>
         </div>

@@ -4,6 +4,30 @@ const pool = require('../config/database');
 const router = express.Router();
 const sse = require('../sse');
 
+// Helper to send targeted notifications
+async function sendNotification(userId, role, title, message, type='info') {
+  try {
+    if (userId) {
+      await pool.query(
+        "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
+        [userId, type, title, message]
+      );
+      sse.broadcast('notification', { title, message, type, time: new Date() }, userId);
+    } else if (role) {
+      const users = await pool.query("SELECT id FROM users WHERE role = $1", [role]);
+      for (const u of users.rows) {
+        await pool.query(
+          "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
+          [u.id, type, title, message]
+        );
+      }
+      sse.broadcast('notification', { title, message, type, time: new Date() }, null, role);
+    }
+  } catch(e) {
+    console.error('Failed to send notification:', e);
+  }
+}
+
 // Detect which service request table exists and prepare mapping
 let dbTableVariant = null; // 'new' for service_requests, 'legacy' for "ServiceRequest"
 let tableReadyPromise = (async () => {
@@ -766,6 +790,10 @@ router.post('/', async (req, res) => {
     // Broadcast to any subscribed supervisor clients that a new request arrived.
     try {
       sse.broadcast('new-request', { request: created, supervisors: supervisorIds });
+      await sendNotification(null, 'supervisor', 'New Request', `New service request ${ticketIdValue} submitted.`, 'info');
+      if (createdByValue) {
+        await sendNotification(createdByValue, null, 'Request Submitted', `Your request ${ticketIdValue} has been submitted successfully.`, 'success');
+      }
     } catch (ignore) {}
 
     res.status(201).json({
@@ -806,6 +834,14 @@ router.patch('/:id', async (req, res) => {
       `, [status, priority, supervisor_notes, assigned_to, id]);
 
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
+      
+      const updatedReq = result.rows[0];
+      if (status === 'completed') {
+        if (updatedReq.created_by) await sendNotification(updatedReq.created_by, null, 'Request Completed', `Your request ${updatedReq.ticket_id} has been completed.`, 'success');
+      } else if (assigned_to && status === 'assigned') {
+        await sendNotification(assigned_to, null, 'New Task Assigned', `You have been assigned to task ${updatedReq.ticket_id}.`, 'info');
+        if (updatedReq.created_by) await sendNotification(updatedReq.created_by, null, 'Technician Assigned', `A technician has been assigned to your request ${updatedReq.ticket_id}.`, 'info');
+      }
       return res.json({ success: true, message: 'Service request updated successfully', request: result.rows[0] });
     }
 
@@ -879,6 +915,10 @@ router.post('/:id/approve', async (req, res) => {
         try { sse.broadcast('payment-created', payment); } catch (ignore) {}
       } catch (e) {
         console.error('Failed to create initial payment after approval:', e && e.stack ? e.stack : e);
+      }
+
+      if (approved.created_by) {
+        await sendNotification(approved.created_by, null, 'Request Approved', `Your request ${approved.ticket_id} has been approved. Payment required.`, 'success');
       }
 
       return res.json({ success: true, message: 'Service request approved', request: approved });

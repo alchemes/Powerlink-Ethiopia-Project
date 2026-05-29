@@ -1,4 +1,4 @@
-// Simple Server-Sent Events broadcaster for service-requests
+// Server-Sent Events broadcaster
 const clients = new Set();
 
 function addClient(req, res) {
@@ -7,10 +7,13 @@ function addClient(req, res) {
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive'
   });
-  // send a comment to establish the stream
   res.write(': connected\n\n');
 
-  const client = res;
+  // Extract userId and role from query if provided
+  const userId = req.query.userId || null;
+  const role = req.query.role || null;
+
+  const client = { res, userId, role };
   clients.add(client);
 
   req.on('close', () => {
@@ -18,13 +21,28 @@ function addClient(req, res) {
   });
 }
 
-function broadcast(event, data) {
+function broadcast(event, data, targetUserId = null, targetRole = null) {
   const payload = `event: ${event}\n` + `data: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) {
-    try {
-      res.write(payload);
-    } catch (e) {
-      // ignore write errors
+  for (const client of clients) {
+    let shouldSend = false;
+
+    if (!targetUserId && !targetRole) {
+      // Broadcast to everyone
+      shouldSend = true;
+    } else if (targetUserId && String(client.userId) === String(targetUserId)) {
+      // Broadcast to specific user
+      shouldSend = true;
+    } else if (targetRole && client.role === targetRole) {
+      // Broadcast to specific role
+      shouldSend = true;
+    }
+
+    if (shouldSend) {
+      try {
+        client.res.write(payload);
+      } catch (e) {
+        // ignore write errors
+      }
     }
   }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { API_ENDPOINTS } from '../config/api';
+import API_BASE_URL from '../config/api';
 
 const useAnnouncements = () => {
   const [announcements, setAnnouncements] = useState([]);
@@ -53,7 +54,19 @@ const useAnnouncements = () => {
     // Refresh announcements every 5 minutes
     const interval = setInterval(fetchAnnouncements, 5 * 60 * 1000);
     
-    return () => clearInterval(interval);
+    // Listen for real-time SSE events
+    const eventSource = new EventSource(`${API_BASE_URL}/api/events/notifications`);
+    eventSource.addEventListener('notification', (e) => {
+        try {
+            // When an announcement is broadcasted, fetch the updated list
+            fetchAnnouncements();
+        } catch (err) {}
+    });
+    
+    return () => {
+        clearInterval(interval);
+        eventSource.close();
+    };
   }, []);
 
   return { announcements, loading, error, refetch: fetchAnnouncements };
