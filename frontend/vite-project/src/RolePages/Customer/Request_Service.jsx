@@ -57,7 +57,15 @@ const RequestService = () => {
         rentalAgreement: null,
         marriageDivorceCertificate: null,
         courtOrder: null,
-        newIdCopy: null
+        newIdCopy: null,
+        
+        // Tariff-change specific fields
+        currentTariff: '',
+        requestedTariff: '',
+        monthlyConsumption: '',
+        tariffChangeReason: '',
+        businessType: '',
+        additionalNotes: ''
     });
 
     const services = [
@@ -196,6 +204,22 @@ const RequestService = () => {
             }
         }
 
+        // Tariff-change additional validations
+        if (selectedService === 'tariff-change') {
+            if (!formData.bpNumber) newErrors.bpNumber = 'BP/PB Number is required';
+            if (!formData.currentTariff) newErrors.currentTariff = 'Current tariff is required';
+            if (!formData.requestedTariff) newErrors.requestedTariff = 'Requested tariff is required';
+            if (formData.currentTariff === formData.requestedTariff) {
+                newErrors.requestedTariff = 'Requested tariff must be different from current';
+            }
+            if (!formData.tariffChangeReason) newErrors.tariffChangeReason = 'Reason is required';
+
+            if (Object.keys(newErrors).length > 0) {
+                setErrors(newErrors);
+                return;
+            }
+        }
+
         setSubmitting(true);
 
         try {
@@ -297,6 +321,19 @@ const RequestService = () => {
                 };
                 // ensure bpNumber field carries the old account BP number (for validation/storage)
                 requestData.bpNumber = formData.oldBpNumber || formData.bpNumber || null;
+            }
+
+            // Tariff-change specific payload
+            if (selectedService === 'tariff-change') {
+                requestData.tariffChange = {
+                    currentTariff: formData.currentTariff,
+                    requestedTariff: formData.requestedTariff,
+                    monthlyConsumption: formData.monthlyConsumption,
+                    reason: formData.tariffChangeReason,
+                    businessType: formData.businessType || null,
+                    additionalNotes: formData.additionalNotes || null
+                };
+                requestData.bpNumber = formData.bpNumber;
             }
 
             console.log('Request data being sent:', requestData);
@@ -567,6 +604,118 @@ const RequestService = () => {
                                                     </div>
                                                 )}
                                             </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Tariff Change Specific Fields */}
+                                {selectedService === 'tariff-change' && (
+                                    <div className="border rounded-lg p-6 bg-white mb-4">
+                                        <h4 className="font-bold text-lg mb-4 text-gray-800 flex items-center">
+                                            <DollarSign className="mr-2 text-blue-600" size={24} />
+                                            Tariff Change Details
+                                        </h4>
+                                        
+                                        <div className="space-y-4">
+                                            {/* BP Number */}
+                                            <div>
+                                                <label className="block mb-2 font-medium text-gray-700">BP/PB Number *</label>
+                                                <input 
+                                                    type="text" 
+                                                    value={formData.bpNumber} 
+                                                    onChange={(e) => setFormData({ ...formData, bpNumber: e.target.value })} 
+                                                    className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all" 
+                                                    placeholder="Enter your BP/PB number" 
+                                                />
+                                                {errors.bpNumber && <p className="text-red-500 text-sm mt-1 flex items-center"><AlertCircle size={14} className="mr-1" />{errors.bpNumber}</p>}
+                                            </div>
+
+                                            {/* Current Tariff */}
+                                            <div>
+                                                <label className="block mb-2 font-medium text-gray-700">Current Tariff Plan *</label>
+                                                <select 
+                                                    value={formData.currentTariff} 
+                                                    onChange={(e) => setFormData({ ...formData, currentTariff: e.target.value })} 
+                                                    className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
+                                                >
+                                                    <option value="">Select your current tariff</option>
+                                                    <option value="residential-low">Residential - Low Usage (0-50 kWh/month) - 0.85 ETB/kWh</option>
+                                                    <option value="residential-medium">Residential - Medium Usage (51-200 kWh/month) - 1.20 ETB/kWh</option>
+                                                    <option value="residential-high">Residential - High Usage (200+ kWh/month) - 1.85 ETB/kWh</option>
+                                                    <option value="commercial-small">Commercial - Small Business (0-500 kWh/month) - 2.10 ETB/kWh</option>
+                                                    <option value="commercial-medium">Commercial - Medium Business (501-2000 kWh/month) - 2.45 ETB/kWh</option>
+                                                    <option value="industrial">Industrial (2000+ kWh/month) - 2.80 ETB/kWh</option>
+                                                </select>
+                                                {errors.currentTariff && <p className="text-red-500 text-sm mt-1 flex items-center"><AlertCircle size={14} className="mr-1" />{errors.currentTariff}</p>}
+                                            </div>
+
+                                            {/* Requested Tariff */}
+                                            <div>
+                                                <label className="block mb-2 font-medium text-gray-700">Requested Tariff Plan *</label>
+                                                <select 
+                                                    value={formData.requestedTariff} 
+                                                    onChange={(e) => setFormData({ ...formData, requestedTariff: e.target.value })} 
+                                                    className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all"
+                                                >
+                                                    <option value="">Select requested tariff</option>
+                                                    <option value="residential-low">Residential - Low Usage (0-50 kWh/month) - 0.85 ETB/kWh</option>
+                                                    <option value="residential-medium">Residential - Medium Usage (51-200 kWh/month) - 1.20 ETB/kWh</option>
+                                                    <option value="residential-high">Residential - High Usage (200+ kWh/month) - 1.85 ETB/kWh</option>
+                                                    <option value="commercial-small">Commercial - Small Business (0-500 kWh/month) - 2.10 ETB/kWh</option>
+                                                    <option value="commercial-medium">Commercial - Medium Business (501-2000 kWh/month) - 2.45 ETB/kWh</option>
+                                                    <option value="industrial">Industrial (2000+ kWh/month) - 2.80 ETB/kWh</option>
+                                                </select>
+                                                {errors.requestedTariff && <p className="text-red-500 text-sm mt-1 flex items-center"><AlertCircle size={14} className="mr-1" />{errors.requestedTariff}</p>}
+                                            </div>
+
+                                            {/* Reason */}
+                                            <div>
+                                                <label className="block mb-2 font-medium text-gray-700">Reason for Change *</label>
+                                                <select 
+                                                    value={formData.tariffChangeReason} 
+                                                    onChange={(e) => setFormData({ ...formData, tariffChangeReason: e.target.value })} 
+                                                    className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
+                                                >
+                                                    <option value="">Select a reason</option>
+                                                    {/* Residential reasons */}
+                                                    {(formData.requestedTariff?.includes('residential') || formData.currentTariff?.includes('residential')) && (
+                                                        <>
+                                                            <option value="Increased household size">Increased household size</option>
+                                                            <option value="New appliances/equipment">New appliances/equipment</option>
+                                                            <option value="Reduced consumption">Reduced consumption</option>
+                                                            <option value="Cost optimization">Cost optimization</option>
+                                                            <option value="Other">Other</option>
+                                                        </>
+                                                    )}
+                                                    {/* Business reasons */}
+                                                    {(formData.requestedTariff?.includes('commercial') || formData.requestedTariff?.includes('industrial') || 
+                                                      formData.currentTariff?.includes('commercial') || formData.currentTariff?.includes('industrial')) && (
+                                                        <>
+                                                            <option value="Business expansion">Business expansion</option>
+                                                            <option value="Change in business type">Change in business type</option>
+                                                            <option value="New equipment">New equipment</option>
+                                                            <option value="Reduced operations">Reduced operations</option>
+                                                            <option value="Cost optimization">Cost optimization</option>
+                                                            <option value="Other">Other</option>
+                                                        </>
+                                                    )}
+                                                </select>
+                                                {errors.tariffChangeReason && <p className="text-red-500 text-sm mt-1 flex items-center"><AlertCircle size={14} className="mr-1" />{errors.tariffChangeReason}</p>}
+                                            </div>
+
+                                            {/* Business Type (conditional) */}
+                                            {(formData.requestedTariff?.includes('commercial') || formData.requestedTariff?.includes('industrial')) && (
+                                                <div>
+                                                    <label className="block mb-2 font-medium text-gray-700">Business Type</label>
+                                                    <input 
+                                                        type="text" 
+                                                        value={formData.businessType} 
+                                                        onChange={(e) => setFormData({ ...formData, businessType: e.target.value })} 
+                                                        className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all" 
+                                                        placeholder="e.g., Restaurant, Retail Store, Factory" 
+                                                    />
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 )}

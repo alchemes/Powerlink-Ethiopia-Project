@@ -17,7 +17,7 @@ const NewConnection = () => {
     woreda: '',
     houseNumber: '',
     phone: '',
-    requestedLoad: '15A',
+    tariffPlan: 'residential-low',
     proofOfOwnership: null,
     idCopy: null,
     buildingPermit: null
@@ -71,7 +71,7 @@ const NewConnection = () => {
           houseNumber: formData.houseNumber,
           fullAddress
         },
-        requestedLoad: formData.requestedLoad,
+        tariffPlan: formData.tariffPlan,
         documents: documentMetadata,
         createdBy: userId
       };
@@ -142,12 +142,11 @@ const NewConnection = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-1 gap-4">
           <div>
-            <label className="block mb-2 font-medium">Requested Load</label>
-            <select className="w-full p-3 border rounded" value={formData.requestedLoad} onChange={e => setFormData({ ...formData, requestedLoad: e.target.value })}>
-              <option value="15A">15A</option>
-              <option value="30A">30A</option>
-              <option value="3-phase">3-Phase</option>
-              <option value="other">Other</option>
+            <label className="block mb-2 font-medium">Tariff Plan</label>
+            <select className="w-full p-3 border rounded" value={formData.tariffPlan} onChange={e => setFormData({ ...formData, tariffPlan: e.target.value })}>
+              <option value="residential-low">Residential - Low Usage (0-50 kWh/month) - 0.85 ETB/kWh</option>
+              <option value="residential-medium">Residential - Medium Usage (51-200 kWh/month) - 1.20 ETB/kWh</option>
+              <option value="residential-high">Residential - High Usage (200+ kWh/month) - 1.85 ETB/kWh</option>
             </select>
           </div>
         </div>

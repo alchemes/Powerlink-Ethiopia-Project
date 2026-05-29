@@ -8,6 +8,8 @@ import RequestService from './RolePages/Customer/Request_Service';
 import NewConnection from './RolePages/Customer/NewConnection';
 import CustDashboard from './RolePages/Customer/CustDashboard';
 import CustomerDashboard from './RolePages/Customer/CustomerDashboard';
+import UpgradeTariff from './RolePages/Customer/UpgradeTariff';
+import TariffChangeRequest from './RolePages/Customer/TariffChangeRequest';
 import ReportOutage from './RolePages/Customer/ReportOutage';
 import Notifications from './RolePages/Customer/Notifications';
 import History from './RolePages/Customer/History';
@@ -51,6 +53,8 @@ function App() {
           <Route path="/ticket" element={<Ticket />} />
           <Route path="/request-service" element={<RequestService />} />
           <Route path="/request-connection" element={<NewConnection />} />
+          <Route path="/tariff-change" element={<TariffChangeRequest />} />
+          <Route path="/tariff-upgrade" element={<UpgradeTariff />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/payments" element={<Payments />} />
           <Route path="/payment/:ticketId" element={<PaymentPage />} />
