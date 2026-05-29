@@ -42,6 +42,34 @@ const Payments = () => {
         setLoading(false);
       }
     })();
+    // Subscribe to server-sent events to update payment status in real-time
+    const es = new EventSource(`${API_BASE_URL}/api/events/service-requests`);
+    const refreshPaymentForTicket = async (ticketId) => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/payments/by-ticket/${encodeURIComponent(ticketId)}`);
+        const d = await res.json();
+        setPaymentsStatus(prev => ({ ...prev, [ticketId]: d.success && d.payment ? (d.payment.status || 'pending') : 'unpaid' }));
+        setTickets(prev => prev.map(t => {
+          const id = t.id || t.ticket_id;
+          if (String(id) === String(ticketId)) return { ...t, payment_status: d.success && d.payment ? (d.payment.status || t.payment_status) : t.payment_status };
+          return t;
+        }));
+      } catch (e) { console.error('Failed to refresh payment for ticket', ticketId, e); }
+    };
+
+    const onPaymentEvent = (e) => {
+      try {
+        const payload = JSON.parse(e.data || '{}');
+        const ticketId = payload.service_request_id || payload.service_request_ticketid || payload.service_request_ticketid_int || payload.service_request_ticketid || payload.ticket_id || null;
+        if (ticketId) refreshPaymentForTicket(ticketId);
+      } catch (err) { console.error('Failed to parse payment SSE event', err); }
+    };
+    es.addEventListener('payment-created', onPaymentEvent);
+    es.addEventListener('payment-received', onPaymentEvent);
+    es.addEventListener('payment-verified', onPaymentEvent);
+    es.addEventListener('payment-rejected', onPaymentEvent);
+    es.onerror = (err) => { console.error('Payments SSE error', err); es.close(); };
+    return () => { try { es.close(); } catch (e) {} };
   }, []);
 
   

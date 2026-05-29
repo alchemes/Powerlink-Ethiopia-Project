@@ -136,7 +136,8 @@ router.post('/:id/verify', async (req, res) => {
       const payRes = await pool.query(`UPDATE payments SET status = 'confirmed', updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *`, [pid]);
       const payment = payRes.rows[0];
       if (payment && payment.service_request_id) {
-        await pool.query(`UPDATE service_requests SET status = 'approved', supervisor_notes = COALESCE(supervisor_notes, supervisor_notes), updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+        // Update service request status to 'paid' when payment is confirmed
+        await pool.query(`UPDATE service_requests SET status = 'paid', supervisor_notes = COALESCE(supervisor_notes, supervisor_notes), payment_status = 'paid', payment_required = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
         try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
       }
       return res.json({ success: true, payment: payment });
@@ -212,7 +213,9 @@ router.post('/chapa/init', async (req, res) => {
       first_name,
       last_name,
       tx_ref,
-      callback_url: process.env.CHAPA_CALLBACK_URL || `${process.env.APP_URL || ''}/payments/chapa/callback`
+      // Use server-side callback so our backend can verify and update payment records reliably,
+      // then redirect the user back to the frontend callback URL.
+      callback_url: `${process.env.APP_URL || ''}/api/payments/chapa/callback`
     };
 
     const r = await fetchImpl(chapaInitUrl, {
@@ -300,7 +303,8 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
     }
 
     if (success && payment && payment.service_request_id) {
-      await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+      // Update service request status to 'paid' when payment is confirmed
+      await pool.query(`UPDATE service_requests SET status = 'paid', payment_status = 'paid', payment_required = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
       try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
     }
 
@@ -308,6 +312,68 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
   } catch (error) {
     console.error('Error verifying Chapa tx:', error && error.stack ? error.stack : error);
     res.status(500).json({ success: false, error: 'Failed to verify Chapa transaction' });
+  }
+});
+
+// Server-side callback endpoint that Chapa will redirect to after payment.
+// This verifies the transaction on the server, updates records, then redirects
+// the user back to the frontend callback URL with the tx_ref and a simple result flag.
+router.get('/chapa/callback', async (req, res) => {
+  try {
+    const q = req.query || {};
+    const txCandidates = ['tx_ref', 'txref', 'txref_id', 'transaction_reference', 'reference'];
+    let tx_ref = null;
+    for (const k of txCandidates) {
+      if (q[k]) { tx_ref = q[k]; break; }
+    }
+    // If no tx_ref in query, attempt to read from body (rare for GET)
+    if (!tx_ref && req.body) {
+      for (const k of txCandidates) {
+        if (req.body[k]) { tx_ref = req.body[k]; break; }
+      }
+    }
+
+    if (!tx_ref) {
+      // Redirect back to frontend with an error indicator
+      const frontend = process.env.CHAPA_CALLBACK_URL || (process.env.FRONTEND_URL || 'http://localhost:5173') + '/payments/chapa/callback';
+      const dest = `${frontend}?verified=false&error=no_tx_ref`;
+      return res.redirect(dest);
+    }
+
+    // Reuse the verify logic: call Chapa verify endpoint
+    const verifyUrl = (process.env.CHAPA_BASE_URL || 'https://api.chapa.co/v1') + `/transaction/verify/${encodeURIComponent(tx_ref)}`;
+    if (!fetchImpl) return res.status(500).json({ success: false, error: 'Server fetch not available' });
+
+    let r = await fetchImpl(verifyUrl, { headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` } });
+    let data = await r.json().catch(() => null);
+    console.log('Chapa callback verify response for', tx_ref, JSON.stringify(data));
+
+    // Determine success
+    const chapaStatus = data?.data?.status || data?.status || (data?.data && data.data.tx_status);
+    const success = chapaStatus === 'success' || chapaStatus === 'paid' || chapaStatus === 'authorized';
+
+    const chapaRef = data?.data?.reference || data?.data?.id || data?.data?.tx_ref || null;
+    // Try update by our original tx_ref first
+    let upd = await pool.query(`UPDATE payments SET status = $1, transaction_reference = COALESCE(transaction_reference,$2), chapa_reference = COALESCE(chapa_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', tx_ref, chapaRef, data]);
+    let payment = upd.rows[0];
+    if (!payment && chapaRef) {
+      upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), transaction_reference = COALESCE(transaction_reference,$3), response = $4, updated_at = CURRENT_TIMESTAMP WHERE chapa_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, tx_ref, data]);
+      payment = upd.rows[0];
+    }
+
+    if (success && payment && payment.service_request_id) {
+      await pool.query(`UPDATE service_requests SET status = 'paid', payment_status = 'paid', payment_required = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+      try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
+    }
+
+    // Redirect back to the frontend callback page so the user sees a friendly UI.
+    const frontend = process.env.CHAPA_CALLBACK_URL || (process.env.FRONTEND_URL || 'http://localhost:5173') + '/payments/chapa/callback';
+    const dest = `${frontend}?tx_ref=${encodeURIComponent(tx_ref)}&verified=${success ? 'true' : 'false'}`;
+    return res.redirect(dest);
+  } catch (error) {
+    console.error('Error handling server-side chapa callback:', error && error.stack ? error.stack : error);
+    const frontend = process.env.CHAPA_CALLBACK_URL || (process.env.FRONTEND_URL || 'http://localhost:5173') + '/payments/chapa/callback';
+    return res.redirect(`${frontend}?verified=false&error=server_error`);
   }
 });
 
@@ -351,7 +417,8 @@ router.post('/chapa/webhook', async (req, res) => {
       const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE transaction_reference = $4 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, data, tx_ref]);
       const payment = upd.rows[0];
       if (success && payment && payment.service_request_id) {
-        await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+        // Update service request status to 'paid' when payment is confirmed
+        await pool.query(`UPDATE service_requests SET status = 'paid', payment_status = 'paid', payment_required = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
         try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
       }
 
@@ -370,7 +437,8 @@ router.post('/chapa/webhook', async (req, res) => {
       const upd = await pool.query(`UPDATE payments SET status = $1, chapa_reference = COALESCE(chapa_reference,$2), response = $3, updated_at = CURRENT_TIMESTAMP WHERE chapa_reference = $2 RETURNING *`, [success ? 'confirmed' : 'failed', chapaRef, body]);
       const payment = upd.rows[0];
       if (success && payment && payment.service_request_id) {
-        await pool.query(`UPDATE service_requests SET status = 'approved', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
+        // Update service request status to 'paid' when payment is confirmed
+        await pool.query(`UPDATE service_requests SET status = 'paid', payment_status = 'paid', payment_required = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [payment.service_request_id]);
         try { sse.broadcast('payment-verified', payment); } catch (ignore) {}
       }
 

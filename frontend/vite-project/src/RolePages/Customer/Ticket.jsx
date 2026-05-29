@@ -11,11 +11,12 @@ import {
     Calendar,
     RefreshCw
 } from 'lucide-react';
-import { API_ENDPOINTS } from '../../config/api';
+import API_BASE_URL, { API_ENDPOINTS } from '../../config/api';
 
 const Ticket = () => {
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [tickets, setTickets] = useState([]);
+    const [paymentsStatus, setPaymentsStatus] = useState({});
 
     // Sample default tickets
     const defaultTickets = [
@@ -54,7 +55,28 @@ const Ticket = () => {
         fetchTickets();
         // Refresh every 30 seconds to get latest status updates
         const interval = setInterval(fetchTickets, 30000);
-        return () => clearInterval(interval);
+
+        // Subscribe to server-sent events to reflect payment_status changes immediately
+        let es;
+        try {
+            es = new EventSource(`${API_BASE_URL}/api/events/service-requests`);
+            const handler = (e) => {
+                try {
+                    const payload = JSON.parse(e.data || '{}');
+                    const eventName = e.type;
+                    if (eventName && (eventName === 'payment-verified' || eventName === 'payment-created' || eventName === 'payment-received')) {
+                        // refresh tickets so UI updates
+                        fetchTickets();
+                    }
+                } catch (err) { console.error('Failed to parse SSE event', err); }
+            };
+            es.addEventListener('payment-verified', handler);
+            es.addEventListener('payment-created', handler);
+            es.addEventListener('payment-received', handler);
+            es.onerror = (err) => { console.error('SSE connection error', err); if (es) es.close(); };
+        } catch (err) { console.warn('Failed to open SSE for tickets', err); }
+
+        return () => { clearInterval(interval); if (es) try { es.close(); } catch (e) {} };
     }, []);
 
     const fetchTickets = async () => {
@@ -104,6 +126,22 @@ const Ticket = () => {
 
                 console.log('Formatted tickets:', userTickets);
                 setTickets(userTickets);
+
+                // fetch payment status for each ticket and store in map
+                try {
+                    const statusMap = {};
+                    await Promise.all(data.tickets.map(async (request) => {
+                        try {
+                            const id = request.id || request.ticket_id;
+                            const res = await fetch(`${API_BASE_URL}/api/payments/by-ticket/${encodeURIComponent(id)}`);
+                            const pd = await res.json();
+                            statusMap[id] = pd && pd.success && pd.payment ? (pd.payment.status || 'pending') : 'unpaid';
+                        } catch (e) {
+                            // ignore per-ticket failures
+                        }
+                    }));
+                    setPaymentsStatus(statusMap);
+                } catch (e) { console.error('Failed to fetch payment statuses', e); }
             } else {
                 console.log('No tickets found for this user');
                 // No tickets found for this user
@@ -137,6 +175,13 @@ const Ticket = () => {
             updates.push({
                 time: new Date(ticket.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 message: 'Request approved by supervisor'
+            });
+        }
+
+        if (ticket.status === 'paid') {
+            updates.push({
+                time: new Date(ticket.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                message: 'Payment confirmed - Request fully processed'
             });
         }
 
@@ -189,6 +234,7 @@ const Ticket = () => {
 
     const getStatusIcon = (status) => {
         switch (status) {
+            case 'paid': return <CheckCircle className="text-emerald-500" />;
             case 'approved':
             case 'resolved': return <CheckCircle className="text-green-500" />;
             case 'in_progress':
@@ -202,6 +248,7 @@ const Ticket = () => {
 
     const getStatusColor = (status) => {
         switch (status) {
+            case 'paid': return 'bg-emerald-100 text-emerald-800';
             case 'approved':
             case 'resolved': return 'bg-green-100 text-green-800';
             case 'in_progress':
@@ -266,11 +313,23 @@ const Ticket = () => {
                                         <div className={`px-2 py-1 rounded-full text-xs ${getStatusColor(ticket.status)}`}>
                                             {ticket.status.toUpperCase()}
                                         </div>
-                                                {ticket.status && ticket.status.toLowerCase() === 'approved' && (
-                                                    <div className="mt-6 flex space-x-3">
-                                                        <a href={`/payment/${ticket.id || ticket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded">Make Payment</a>
-                                                    </div>
-                                                )}
+                                                {(() => {
+                                                    const key = ticket.dbId || ticket.id;
+                                                    const pStatus = paymentsStatus[key] || paymentsStatus[ticket.id] || null;
+                                                    // Show "Paid" button if payment status is confirmed or paid
+                                                    if (pStatus && (pStatus.toLowerCase() === 'confirmed' || pStatus.toLowerCase() === 'paid')) {
+                                                        return <div className="mt-2"><button disabled className="px-4 py-2 bg-gray-400 text-white rounded text-xs">Paid</button></div>;
+                                                    }
+                                                    // Show "Make Payment" button only if status is approved AND payment is not confirmed
+                                                    if (ticket.status && ticket.status.toLowerCase() === 'approved' && (!pStatus || pStatus.toLowerCase() === 'pending' || pStatus.toLowerCase() === 'unpaid')) {
+                                                        return <div className="mt-2"><a href={`/payment/${ticket.id || ticket.ticket_id}`} className="px-4 py-2 bg-green-600 text-white rounded text-xs block text-center">Make Payment</a></div>;
+                                                    }
+                                                    // Show "Paid" if ticket status is 'paid'
+                                                    if (ticket.status && ticket.status.toLowerCase() === 'paid') {
+                                                        return <div className="mt-2"><button disabled className="px-4 py-2 bg-gray-400 text-white rounded text-xs">Paid</button></div>;
+                                                    }
+                                                    return null;
+                                                })()}
                                         </div>
                                     <h3 className="font-semibold text-gray-800 mb-1">{ticket.title}</h3>
                                     <div className="flex items-center text-sm text-gray-600 mb-2">

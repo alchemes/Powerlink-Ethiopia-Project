@@ -857,12 +857,31 @@ router.post('/:id/approve', async (req, res) => {
         SET
           status = 'approved',
           supervisor_notes = COALESCE($1, supervisor_notes),
+          payment_required = TRUE,
+          payment_status = 'pending',
           updated_at = CURRENT_TIMESTAMP
         WHERE id = $2
         RETURNING *
       `, [supervisor_notes, idInt]);
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
-      return res.json({ success: true, message: 'Service request approved', request: result.rows[0] });
+      const approved = result.rows[0];
+
+      // Create a pending payment record tied to this service request so it appears in the payments sidebar
+      try {
+        const tx_ref = `SR-${approved.id}-${Date.now()}`;
+        // Prefer an explicit invoice amount on the service request when creating the initial payment
+        const amt = approved.invoice_amount || approved.total_amount || 0;
+        const ins = await pool.query(`
+          INSERT INTO payments (service_request_id, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+          VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+        `, [approved.id, amt, 'ETB', 'Chapa', amt, tx_ref]);
+        const payment = ins.rows[0];
+        try { sse.broadcast('payment-created', payment); } catch (ignore) {}
+      } catch (e) {
+        console.error('Failed to create initial payment after approval:', e && e.stack ? e.stack : e);
+      }
+
+      return res.json({ success: true, message: 'Service request approved', request: approved });
     }
 
     // legacy: merge supervisor_notes into description and set status
