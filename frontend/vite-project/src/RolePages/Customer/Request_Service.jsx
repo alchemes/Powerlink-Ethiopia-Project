@@ -100,8 +100,7 @@ const RequestService = () => {
                         oldCustomerName: f.oldCustomerName || name,
                         oldBpNumber: f.oldBpNumber || (user.pbNumber || user.bpNumber || user.pbnumber || ''),
                         // Prefer the `phoneNumber` column from the users table, fall back to other fields
-                        oldPhone: f.oldPhone || (user.phoneNumber || user.phone || user.phonenumber || ''),
-                        bpNumber: f.bpNumber || (user.pbNumber || user.bpNumber || '')
+                        oldPhone: f.oldPhone || (user.phoneNumber || user.phone || user.phonenumber || '')
                     }));
             }
         } catch (e) {
@@ -207,7 +206,6 @@ const RequestService = () => {
 
         // Tariff-change additional validations
         if (selectedService === 'tariff-change') {
-            if (!formData.bpNumber) newErrors.bpNumber = 'BP/PB Number is required';
             if (!formData.currentTariff) newErrors.currentTariff = 'Current tariff is required';
             if (!formData.requestedTariff) newErrors.requestedTariff = 'Requested tariff is required';
             if (formData.currentTariff === formData.requestedTariff) {
@@ -227,11 +225,14 @@ const RequestService = () => {
             const ticketId = `SRV-2024-${Math.floor(Math.random() * 10000).toString().padStart(5, '0')}`;
             setGeneratedTicketId(ticketId);
 
-            // Step 1: Upload files to server
-            const uploadFormData = new FormData();
-            uploadFormData.append('ticketId', ticketId);
-            
-            if (selectedService === 'new-service') {
+            // Step 1: Upload files to server (skip upload for tariff-change)
+            let documentMetadata = [];
+
+            if (selectedService !== 'tariff-change') {
+                const uploadFormData = new FormData();
+                uploadFormData.append('ticketId', ticketId);
+
+                if (selectedService === 'new-service') {
                 // Upload separate documents with specific field names
                 if (formData.idCopy) uploadFormData.append('idCopy', formData.idCopy);
                 if (formData.propertyProof) uploadFormData.append('propertyProof', formData.propertyProof);
@@ -257,19 +258,23 @@ const RequestService = () => {
                 });
             }
 
-            const uploadResponse = await fetch(API_ENDPOINTS.uploads.serviceDocuments, {
-                method: 'POST',
-                body: uploadFormData
-            });
+                const uploadResponse = await fetch(API_ENDPOINTS.uploads.serviceDocuments, {
+                    method: 'POST',
+                    body: uploadFormData
+                });
 
-            const uploadData = await uploadResponse.json();
+                const uploadData = await uploadResponse.json();
 
-            if (!uploadData.success) {
-                throw new Error(uploadData.error || 'Failed to upload documents');
+                if (!uploadData.success) {
+                    throw new Error(uploadData.error || 'Failed to upload documents');
+                }
+
+                // Use the uploaded document metadata with file paths
+                documentMetadata = uploadData.documents;
+            } else {
+                // For tariff-change we intentionally skip file upload and leave documents empty
+                documentMetadata = [];
             }
-
-            // Use the uploaded document metadata with file paths
-            const documentMetadata = uploadData.documents;
 
             // Provide a sensible fullAddress and phone for backend validation
             const fullAddress = formData.fullAddress || [formData.city, formData.woreda, formData.subCity, formData.housePlotNumber, formData.nearbyLandmark].filter(Boolean).join(', ') || '';
@@ -301,8 +306,8 @@ const RequestService = () => {
                 createdBy: userId
             };
 
-            // Include bpNumber when provided (required for some service types)
-            if (formData.bpNumber) requestData.bpNumber = formData.bpNumber;
+            // Include bpNumber when provided (required for some service types) — exclude tariff-change
+            if (formData.bpNumber && selectedService !== 'tariff-change') requestData.bpNumber = formData.bpNumber;
 
             // Name-change specific payload
             if (selectedService === 'name-change') {
@@ -334,7 +339,7 @@ const RequestService = () => {
                     businessType: formData.businessType || null,
                     additionalNotes: formData.additionalNotes || null
                 };
-                requestData.bpNumber = formData.bpNumber;
+                // bpNumber intentionally omitted for tariff-change
             }
 
             console.log('Request data being sent:', requestData);
@@ -622,18 +627,7 @@ const RequestService = () => {
                                         </h4>
                                         
                                         <div className="space-y-4">
-                                            {/* BP Number */}
-                                            <div>
-                                                <label className="block mb-2 font-medium text-gray-700">BP/PB Number *</label>
-                                                <input 
-                                                    type="text" 
-                                                    value={formData.bpNumber} 
-                                                    onChange={(e) => setFormData({ ...formData, bpNumber: e.target.value })} 
-                                                    className="w-full p-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all" 
-                                                    placeholder="Enter your BP/PB number" 
-                                                />
-                                                {errors.bpNumber && <p className="text-red-500 text-sm mt-1 flex items-center"><AlertCircle size={14} className="mr-1" />{errors.bpNumber}</p>}
-                                            </div>
+                                            {/* BP/PB Number removed for tariff change */}
 
                                             {/* Current Tariff */}
                                             <div>

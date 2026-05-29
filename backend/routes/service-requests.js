@@ -465,6 +465,14 @@ router.post('/', async (req, res) => {
     }
     // Debug: log incoming body to help diagnose missing-field issues
     try { console.log('Incoming service-request body:', JSON.stringify(req.body)); } catch (e) { console.log('Incoming service-request body (raw):', req.body); }
+    // Extra targeted logging for tariff-change debugging
+    try {
+      console.log('Headers Authorization:', req.headers && req.headers.authorization);
+      console.log('Top-level fields: fullName=%s, phone=%s, fullAddress=%s', req.body.fullName, req.body.phone, req.body.fullAddress);
+      console.log('Details object:', JSON.stringify(req.body.details || req.body.tariffChange || {}));
+    } catch (e) {
+      // ignore logging errors
+    }
     // Support both camelCase (from frontend) and snake_case
     const {
       ticket_id,
@@ -514,14 +522,17 @@ router.post('/', async (req, res) => {
     }
 
     const isRelocation = serviceTypeValue === 'relocation';
-    if (!isRelocation) {
+    const isTariffChange = serviceTypeValue === 'tariff-change' || serviceTypeValue === 'tariff_change';
+    // Exempt relocation and tariff-change requests from requiring top-level fullName/phone/fullAddress
+    if (!isRelocation && !isTariffChange) {
       if (!fullNameValue || !phone || !fullAddressValue) {
         return res.status(400).json({ success: false, error: 'Missing required fields' });
       }
     }
 
     // Certain service types require a BP/PB number (relocation is exempt)
-    const requiresBp = ['name-change', 'tariff-change', 'meter-separation'];
+    // Note: tariff-change no longer requires a BP/PB number
+    const requiresBp = ['name-change', 'meter-separation'];
     if (requiresBp.includes(serviceTypeValue) && !bpNumber) {
       return res.status(400).json({ success: false, error: 'bpNumber is required for selected service type' });
     }
@@ -625,6 +636,39 @@ router.post('/', async (req, res) => {
     }
 
     const created = result.rows[0];
+
+    // If this was a tariff-change request, attempt to persist a row into tariff_change_requests table
+    try {
+      const tariffDetails = req.body.details || req.body.tariffChange || null;
+      if ((serviceTypeValue === 'tariff-change' || serviceTypeValue === 'tariff_change') && tariffDetails) {
+        if (dbTableVariant === 'new') {
+          // service_requests uses numeric id
+          try {
+            await pool.query(
+              `INSERT INTO tariff_change_requests (service_request_id, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [created.id || null, created.ticket_id || created.ticketid || String(created.id || ''), created.created_by || created.createdBy || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
+            );
+          } catch (e) {
+            console.warn('Failed to insert into tariff_change_requests (new):', e && e.message ? e.message : e);
+          }
+        } else {
+          // legacy table: use ticketid
+          const ticket = created.ticketid || created.ticket_id || created.id;
+          try {
+            await pool.query(
+              `INSERT INTO tariff_change_requests (service_request_ticketid, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [ticket, ticket, created.userid || created.userID || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
+            );
+          } catch (e) {
+            console.warn('Failed to insert into tariff_change_requests (legacy):', e && e.message ? e.message : e);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('tariff_change_requests persistence skipped due to error:', e && e.message ? e.message : e);
+    }
 
     // If the request includes name-change details, persist into name_change_requests table
     try {

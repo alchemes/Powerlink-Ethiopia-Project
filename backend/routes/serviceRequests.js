@@ -108,7 +108,8 @@ router.post('/', async (req, res) => {
     }
 
     // Certain service types require a BP/PB number
-    const requiresBp = ['name-change', 'relocation', 'tariff-change', 'meter-separation'];
+    // Note: tariff-change no longer requires a BP/PB number
+    const requiresBp = ['name-change', 'relocation', 'meter-separation'];
     if (requiresBp.includes(serviceType) && !bpNumber) {
       return res.status(400).json({ success: false, error: 'bpNumber is required for selected service type' });
     }
@@ -126,8 +127,9 @@ router.post('/', async (req, res) => {
       }
     }
 
-    // Validate documents are provided
-    if (!documents || !Array.isArray(documents) || documents.length === 0) {
+    // Validate documents are provided for services that require them
+    // Tariff-change does not require uploaded documents
+    if (serviceType !== 'tariff-change' && (!documents || !Array.isArray(documents) || documents.length === 0)) {
       return res.status(400).json({ success: false, error: 'At least one document is required' });
     }
 
@@ -168,6 +170,24 @@ router.post('/', async (req, res) => {
     ]);
 
     const created = result.rows[0];
+
+    // If this was a tariff-change request, attempt to persist a row into tariff_change_requests table
+    try {
+      const tariffDetails = req.body.details || req.body.tariffChange || null;
+      if ((serviceType === 'tariff-change' || serviceType === 'tariff_change') && tariffDetails) {
+        try {
+          await pool.query(
+            `INSERT INTO tariff_change_requests (ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [created.ticket_id || created.ticketid || String(created.id || ''), created.created_by || created.userid || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
+          );
+        } catch (e) {
+          console.warn('Failed to insert into tariff_change_requests:', e && e.message ? e.message : e);
+        }
+      }
+    } catch (e) {
+      console.warn('tariff_change_requests persistence skipped due to error:', e && e.message ? e.message : e);
+    }
 
     // Find supervisors responsible for this subCity (workZones array)
     let supervisorIds = [];

@@ -22,7 +22,6 @@ const TariffChangeRequest = () => {
     const [errors, setErrors] = useState({});
 
     const [formData, setFormData] = useState({
-        bpNumber: '',
         currentTariff: '',
         requestedTariff: '',
         reason: '',
@@ -98,13 +97,7 @@ const TariffChangeRequest = () => {
         'Other'
     ];
 
-    useEffect(() => {
-        // Load user's current tariff info
-        const user = JSON.parse(localStorage.getItem('user') || '{}');
-        if (user.bp_number) {
-            setFormData(prev => ({ ...prev, bpNumber: user.bp_number }));
-        }
-    }, []);
+    // No BP/PB number is required for tariff change requests
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
@@ -117,14 +110,12 @@ const TariffChangeRequest = () => {
     const validateForm = () => {
         const newErrors = {};
 
-        if (!formData.bpNumber) newErrors.bpNumber = 'BP/PB Number is required';
         if (!formData.currentTariff) newErrors.currentTariff = 'Please select your current tariff';
         if (!formData.requestedTariff) newErrors.requestedTariff = 'Please select requested tariff';
         if (formData.currentTariff === formData.requestedTariff) {
             newErrors.requestedTariff = 'Requested tariff must be different from current';
         }
         if (!formData.reason) newErrors.reason = 'Please select a reason';
-        if (!formData.monthlyConsumption) newErrors.monthlyConsumption = 'Monthly consumption is required';
 
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
@@ -146,7 +137,6 @@ const TariffChangeRequest = () => {
 
             const payload = {
                 service_type: 'tariff-change',
-                bp_number: formData.bpNumber,
                 description: `Tariff change request from ${currentPlan?.name} to ${requestedPlan?.name}`,
                 requested_by: user.id,
                 priority: 'medium',
@@ -232,8 +222,7 @@ const TariffChangeRequest = () => {
                 <div>
                     <h3 className="font-black text-blue-900 mb-1">Important Information</h3>
                     <p className="text-blue-700 text-sm font-medium">
-                        Tariff changes typically take 5-7 business days to process. Your BP/PB number must be valid and active. 
-                        Additional documentation may be required for commercial/industrial tariffs.
+                        Tariff changes typically take 5-7 business days to process. Additional documentation may be required for commercial/industrial tariffs.
                     </p>
                 </div>
             </div>
@@ -242,27 +231,7 @@ const TariffChangeRequest = () => {
                 {/* Form Section */}
                 <div className="lg:col-span-2">
                     <form onSubmit={handleSubmit} className="bg-white rounded-[2rem] shadow-xl border border-slate-100 p-8 space-y-6">
-                        {/* BP Number */}
-                        <div>
-                            <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">
-                                BP/PB Number *
-                            </label>
-                            <input
-                                type="text"
-                                name="bpNumber"
-                                value={formData.bpNumber}
-                                onChange={handleInputChange}
-                                placeholder="Enter your BP/PB number"
-                                className={`w-full p-4 bg-slate-50 border-2 rounded-2xl outline-none focus:ring-4 focus:ring-blue-50 text-sm font-medium ${
-                                    errors.bpNumber ? 'border-red-300' : 'border-slate-100'
-                                }`}
-                            />
-                            {errors.bpNumber && (
-                                <p className="text-red-500 text-xs font-bold mt-2 flex items-center gap-1">
-                                    <AlertCircle size={12} /> {errors.bpNumber}
-                                </p>
-                            )}
-                        </div>
+                        {/* BP/PB number removed for tariff change */}
 
                         {/* Current Tariff */}
                         <div>
@@ -349,7 +318,7 @@ const TariffChangeRequest = () => {
                         {/* Monthly Consumption */}
                         <div>
                             <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">
-                                Average Monthly Consumption (kWh) *
+                                Average Monthly Consumption (kWh)
                             </label>
                             <input
                                 type="number"

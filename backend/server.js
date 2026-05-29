@@ -29,7 +29,18 @@ app.use(cors({
   },
   credentials: true
 }));
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    try {
+      // capture raw body only for the Chapa webhook route so we can verify HMAC signatures
+      if (req.originalUrl && req.originalUrl.startsWith('/api/payments/chapa/webhook')) {
+        req.rawBody = buf;
+      }
+    } catch (e) {
+      // noop
+    }
+  }
+}));
 
 // Serve static files from uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

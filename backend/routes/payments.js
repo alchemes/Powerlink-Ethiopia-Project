@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const pool = require('../config/database');
 const sse = require('../sse');
+const crypto = require('crypto');
 
 const router = express.Router();
 
@@ -313,6 +314,22 @@ router.get('/chapa/verify/:tx_ref', async (req, res) => {
 // Webhook endpoint (Chapa) - verifies tx_ref and updates records
 router.post('/chapa/webhook', async (req, res) => {
   try {
+    // Verify webhook signature if secret is configured
+    const secret = process.env.CHAPA_WEBHOOK_SECRET;
+    if (secret) {
+      const sigHeader = req.headers['x-chapa-signature'] || req.headers['x-signature'] || req.headers['x-chapa-sign'] || '';
+      if (!sigHeader) {
+        console.warn('Missing Chapa webhook signature header');
+        return res.status(400).json({ success: false, error: 'Missing signature header' });
+      }
+      const raw = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
+      const expected = crypto.createHmac('sha256', secret).update(raw).digest('hex');
+      if (sigHeader !== expected) {
+        console.warn('Invalid Chapa webhook signature', { got: sigHeader, expected });
+        return res.status(400).json({ success: false, error: 'Invalid signature' });
+      }
+    }
+
     const body = req.body || {};
     console.log('Incoming Chapa webhook payload:', JSON.stringify(body));
     // Try to extract our tx_ref first; fallback to Chapa's own reference
