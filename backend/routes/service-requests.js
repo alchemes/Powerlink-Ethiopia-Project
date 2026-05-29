@@ -654,6 +654,77 @@ router.post('/', async (req, res) => {
       // don't fail the main request creation — log and continue
     }
 
+    // If the request includes relocation details, persist into relocation_requests table
+    try {
+      const relocation = req.body.relocation || req.body.relocationDetails || null;
+      if (relocation) {
+        if (dbTableVariant === 'new') {
+          try {
+            await pool.query(
+              `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [
+                created.id,
+                String(created.id),
+                created.created_by || created.userid || created.userID || null,
+                relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
+                relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
+                relocation.newWoreda || relocation.new_woreda || null,
+                relocation.nearbyLandmark || relocation.nearby_landmark || null,
+                relocation.reason || relocation.relocation_reason || null,
+                JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
+                JSON.stringify(relocation.documents || []),
+                relocation.status || null
+              ]
+            );
+          } catch (e) {
+            console.warn('Failed to insert relocation_requests with service_request_id:', e.message);
+            // fall through to legacy attempt if possible
+            if (created.ticketid) {
+              await pool.query(
+                `INSERT INTO relocation_requests (ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [
+                  created.ticketid,
+                  created.userid || created.userID || null,
+                  relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
+                  relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
+                  relocation.newWoreda || relocation.new_woreda || null,
+                  relocation.nearbyLandmark || relocation.nearby_landmark || null,
+                  relocation.reason || relocation.relocation_reason || null,
+                  JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
+                  JSON.stringify(relocation.documents || []),
+                  relocation.status || null
+                ]
+              );
+            }
+          }
+        } else {
+          // legacy: insert using ticketid
+          const ticket = created.ticketid || created.ticket_id || created.id;
+          await pool.query(
+            `INSERT INTO relocation_requests (ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [
+              ticket,
+              created.userid || created.userID || null,
+              relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null,
+              relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null,
+              relocation.newWoreda || relocation.new_woreda || null,
+              relocation.nearbyLandmark || relocation.nearby_landmark || null,
+              relocation.reason || relocation.relocation_reason || null,
+              JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []),
+              JSON.stringify(relocation.documents || []),
+              relocation.status || null
+            ]
+          );
+        }
+      }
+    } catch (e) {
+      console.error('Failed to persist relocation_requests:', e && e.stack ? e.stack : e);
+      // continue without failing the main request
+    }
+
     // Find supervisors responsible for this subCity (workZones array) so we can notify/route
     let supervisorIds = [];
     try {

@@ -14,6 +14,7 @@ import {
 import { API_ENDPOINTS } from '../../config/api';
 import NewConnection from './NewConnection';
 import Relocation from './Relocation';
+import MeterSeparation from './MeterSeparation';
 
 const RequestService = () => {
     const navigate = useNavigate();
@@ -447,6 +448,10 @@ const RequestService = () => {
                     ) : selectedService === 'relocation' ? (
                         <div>
                             <Relocation initialFormData={{ fullName: '', phone: '' }} />
+                        </div>
+                    ) : selectedService === 'meter-separation' ? (
+                        <div>
+                            <MeterSeparation />
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit}>

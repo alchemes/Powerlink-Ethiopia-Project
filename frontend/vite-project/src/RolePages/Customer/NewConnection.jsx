@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, AlertCircle, Send } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
@@ -9,6 +9,10 @@ const NewConnection = () => {
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState({});
   const [generatedTicketId, setGeneratedTicketId] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // Debug: Log API endpoint on component mount
+  console.log('New Connection API Endpoint:', API_ENDPOINTS.newConnections.base);
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -22,6 +26,54 @@ const NewConnection = () => {
     idCopy: null,
     buildingPermit: null
   });
+
+  // Fetch user data from database
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        const user = JSON.parse(localStorage.getItem('user') || 'null');
+        const userId = user?.id;
+        
+        if (!userId) {
+          setLoading(false);
+          return;
+        }
+
+        const token = localStorage.getItem('token');
+        const response = await fetch(`${API_ENDPOINTS.users.base}/${userId}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const userData = data.user || data;
+
+          // Construct full name from customer_profiles
+          const fullName = userData.first_name 
+            ? `${userData.first_name} ${userData.last_name || ''}`.trim()
+            : userData.username || '';
+
+          // Update form with fetched data from users and customer_profiles tables
+          setFormData(prev => ({
+            ...prev,
+            fullName: fullName || prev.fullName,
+            city: userData.city || prev.city,
+            subCity: userData.subcity || prev.subCity,
+            woreda: userData.woreda || prev.woreda,
+            phone: userData.phonenumber || userData.phoneNumber || prev.phone
+          }));
+        }
+      } catch (error) {
+        console.error('Error fetching user data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, []);
 
   const handleFile = (field) => (e) => {
     const f = e.target.files && e.target.files[0];
@@ -61,28 +113,36 @@ const NewConnection = () => {
 
       const payload = {
         ticketId,
-        serviceType: 'new-service',
-        phone: formData.phone,
+        userId,
         fullName: formData.fullName,
-        address: {
-          city: formData.city,
-          subCity: formData.subCity,
-          woreda: formData.woreda,
-          houseNumber: formData.houseNumber,
-          fullAddress
-        },
+        phone: formData.phone,
+        city: formData.city,
+        subCity: formData.subCity,
+        woreda: formData.woreda,
+        houseNumber: formData.houseNumber,
         tariffPlan: formData.tariffPlan,
-        documents: documentMetadata,
-        createdBy: userId
+        documents: documentMetadata
       };
 
-      const res = await fetch(API_ENDPOINTS.serviceRequests.base, {
+      console.log('Submitting new connection request:', payload);
+
+      console.log('API Endpoint:', API_ENDPOINTS.newConnections.base);
+      
+      const res = await fetch(API_ENDPOINTS.newConnections.base, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      
+      console.log('Response status:', res.status);
       const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'Failed to create request');
+      console.log('Response data:', data);
+      
+      if (!data.success) {
+        const errorMsg = data.details || data.error || 'Failed to create request';
+        console.error('API Error:', errorMsg);
+        throw new Error(errorMsg);
+      }
 
       setSubmitted(true);
       setErrors({});
@@ -110,35 +170,72 @@ const NewConnection = () => {
   return (
     <div className="max-w-3xl mx-auto bg-white rounded-xl shadow p-6">
       <h1 className="text-2xl font-bold mb-4">New Electricity Connection</h1>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block mb-2 font-medium">Full Name</label>
-          <input className="w-full p-3 border rounded" value={formData.fullName} onChange={e => setFormData({ ...formData, fullName: e.target.value })} />
-          {errors.fullName && <p className="text-red-500 text-sm mt-1">{errors.fullName}</p>}
+      
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mr-3"></div>
+          <p className="text-gray-600">Loading your information...</p>
         </div>
-
-        
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block mb-2 font-medium">City</label>
-            <input className="w-full p-3 border rounded" value={formData.city} onChange={e => setFormData({ ...formData, city: e.target.value })} />
+            <label className="block mb-2 font-medium">Full Name</label>
+            <input 
+              className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" 
+              value={formData.fullName} 
+              readOnly
+              title="This field is auto-filled from your profile"
+            />
+            {errors.fullName && <p className="text-red-500 text-sm mt-1">{errors.fullName}</p>}
+            <p className="text-xs text-gray-500 mt-1">Auto-filled from your profile</p>
           </div>
-          <div>
-            <label className="block mb-2 font-medium">Subcity / Kifle Ketema</label>
-            <input className="w-full p-3 border rounded" value={formData.subCity} onChange={e => setFormData({ ...formData, subCity: e.target.value })} />
-          </div>
-          <div>
-            <label className="block mb-2 font-medium">Woreda</label>
-            <input className="w-full p-3 border rounded" value={formData.woreda} onChange={e => setFormData({ ...formData, woreda: e.target.value })} />
-          </div>
-        </div>
 
-        <div>
-          <label className="block mb-2 font-medium">Phone Number</label>
-          <input className="w-full p-3 border rounded" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} />
-          {errors.phone && <p className="text-red-500 text-sm mt-1">{errors.phone}</p>}
-        </div>
+          
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block mb-2 font-medium">City</label>
+              <input 
+                className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" 
+                value={formData.city} 
+                readOnly
+                title="This field is auto-filled from your profile"
+              />
+              <p className="text-xs text-gray-500 mt-1">Auto-filled</p>
+            </div>
+            <div>
+              <label className="block mb-2 font-medium">Subcity / Kifle Ketema</label>
+              <input 
+                className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" 
+                value={formData.subCity} 
+                readOnly
+                title="This field is auto-filled from your profile"
+              />
+              <p className="text-xs text-gray-500 mt-1">Auto-filled</p>
+            </div>
+            <div>
+              <label className="block mb-2 font-medium">Woreda</label>
+              <input 
+                className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" 
+                value={formData.woreda} 
+                readOnly
+                title="This field is auto-filled from your profile"
+              />
+              <p className="text-xs text-gray-500 mt-1">Auto-filled</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="block mb-2 font-medium">Phone Number</label>
+            <input 
+              className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" 
+              value={formData.phone} 
+              readOnly
+              title="This field is auto-filled from your profile"
+            />
+            {errors.phone && <p className="text-red-500 text-sm mt-1">{errors.phone}</p>}
+            <p className="text-xs text-gray-500 mt-1">Auto-filled from your profile</p>
+          </div>
 
         <div className="grid grid-cols-1 md:grid-cols-1 gap-4">
           <div>
@@ -186,6 +283,7 @@ const NewConnection = () => {
           {submitting ? 'Submitting...' : <><Send className="mr-2" /> Submit Request</>}
         </button>
       </form>
+      )}
     </div>
   );
 };

@@ -22,6 +22,13 @@ export const API_ENDPOINTS = {
     reject: (requestId) => `${API_BASE_URL}/api/service-requests/${requestId}/reject`,
   },
   
+  // New Connections
+  newConnections: {
+    base: `${API_BASE_URL}/api/new-connections`,
+    byUser: (userId) => `${API_BASE_URL}/api/new-connections/user/${userId}`,
+    updateStatus: (id) => `${API_BASE_URL}/api/new-connections/${id}/status`,
+  },
+  
   // Announcements
   announcements: {
     base: `${API_BASE_URL}/api/announcements`,

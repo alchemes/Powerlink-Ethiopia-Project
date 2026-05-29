@@ -84,6 +84,7 @@ app.use('/api/announcements', require('./routes/announcements'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/outages', require('./routes/outages'));
 app.use('/api/service-requests', require('./routes/service-requests'));
+app.use('/api/new-connections', require('./routes/new-connections'));
 app.use('/api/uploads', require('./routes/uploads'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/chat', require('./routes/chat'));

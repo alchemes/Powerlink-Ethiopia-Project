@@ -10,20 +10,20 @@ DO $$BEGIN
     END IF;
 END$$;
 
--- Create Document table
+-- Create Document table (use lowercase column names for consistency)
 CREATE TABLE IF NOT EXISTS "Document" (
-    documentID SERIAL PRIMARY KEY,
-    fileName VARCHAR(255) NOT NULL,
-    fileType VARCHAR(50) NOT NULL,
-    filePath VARCHAR(500) NOT NULL,
-    uploadDate TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    requestID INT REFERENCES public."ServiceRequest"(ticketID) ON DELETE CASCADE,
-    validationStatus document_validation_status DEFAULT 'Pending'
+    documentid SERIAL PRIMARY KEY,
+    filename VARCHAR(255) NOT NULL,
+    filetype VARCHAR(50) NOT NULL,
+    filepath VARCHAR(500) NOT NULL,
+    uploaddate TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    requestid INT REFERENCES public."ServiceRequest"(ticketID) ON DELETE CASCADE,
+    validationstatus document_validation_status DEFAULT 'Pending'
 );
 
 -- Indexes
-CREATE INDEX IF NOT EXISTS idx_document_requestID ON "Document" (requestID);
-CREATE INDEX IF NOT EXISTS idx_document_validationStatus ON "Document" (validationStatus);
+CREATE INDEX IF NOT EXISTS idx_document_requestid ON "Document" (requestid);
+CREATE INDEX IF NOT EXISTS idx_document_validationstatus ON "Document" (validationstatus);
 
 COMMIT;
 
