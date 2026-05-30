@@ -169,7 +169,6 @@ const MeterSeparation = () => {
 
       setSubmitted(true);
       setErrors({});
-      setTimeout(() => navigate('/ticket'), 800);
     } catch (error) {
       console.error('Submission error:', error);
       setErrors({ submit: error.message || 'Failed to submit request. Please try again.' });
@@ -447,7 +446,7 @@ const MeterSeparation = () => {
           {submitting ? (
             <>
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-              Submitting...
+              Uploading Documents & Submitting...
             </>
           ) : (
             <>

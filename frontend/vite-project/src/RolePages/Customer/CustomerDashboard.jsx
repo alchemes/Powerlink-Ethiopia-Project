@@ -22,104 +22,141 @@ const CustomerDashboard = () => {
     const { darkMode = true } = context;
 
     const [stats, setStats] = useState({
-        powerStatus: 'Loading...',
+        powerStatus: 'Active',
         openTickets: 0,
         resolvedIssues: 0,
-        avgResponseTime: 'Calculating...'
+        avgResponseTime: 'N/A'
     });
     const [recentTickets, setRecentTickets] = useState([]);
+    const [serviceRequests, setServiceRequests] = useState([]);
+    const [outageHistory, setOutageHistory] = useState([]);
+    const [requestStatus, setRequestStatus] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
     useEffect(() => {
         fetchDashboardData();
+        // refresh on SSE notification
+        const es = new EventSource(`${API_URL}/api/events/notifications`);
+        es.addEventListener('notification', fetchDashboardData);
+        return () => es.close();
     }, []);
 
     const fetchDashboardData = async () => {
         try {
-            const user = JSON.parse(localStorage.getItem('user'));
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            const userId = user?.id || user?.userID;
             const token = localStorage.getItem('token');
 
-            // Fetch service requests
-            const requestsResponse = await fetch(`${API_URL}/api/service-requests`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            const requestsData = await requestsResponse.json();
+            const [srRes, outRes] = await Promise.all([
+                fetch(`${API_URL}/api/service-requests`, { headers: { 'Authorization': `Bearer ${token}` } }),
+                fetch(`${API_URL}/api/outages`,          { headers: { 'Authorization': `Bearer ${token}` } }),
+            ]);
+            const [srData, outData] = await Promise.all([srRes.json(), outRes.json()]);
 
-            // Fetch outages
-            const outagesResponse = await fetch(`${API_URL}/api/outages`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            const outagesData = await outagesResponse.json();
+            // --- Filter to this user's items (string-compare IDs to avoid type mismatch) ---
+            const userRequests = (srData.success ? srData.requests : []).filter(
+                r => String(r.customer_id) === String(userId) ||
+                     String(r.created_by)  === String(userId)
+            );
+            const userOutages = (outData.success ? outData.outages : []).filter(
+                o => String(o.reported_by) === String(userId) ||
+                     String(o.customer_id) === String(userId)
+            );
 
-            if (requestsData.success && outagesData.success) {
-                // Filter user's requests
-                const userRequests = requestsData.requests.filter(r => r.customer_id === user.id);
-                const userOutages = outagesData.outages.filter(o => o.reported_by === user.id);
+            const all = [...userRequests, ...userOutages];
 
-                // Calculate stats
-                const openCount = [...userRequests, ...userOutages].filter(
-                    item => item.status === 'pending' || item.status === 'under_review' || item.status === 'in_progress'
-                ).length;
+            // --- Stats ---
+            const openStatuses  = new Set(['pending','under_review','in_progress','assigned','approved']);
+            const doneStatuses  = new Set(['completed','resolved','paid']);
+            const openCount     = all.filter(i => openStatuses.has(i.status)).length;
+            const resolvedCount = all.filter(i => doneStatuses.has(i.status)).length;
 
-                const resolvedCount = [...userRequests, ...userOutages].filter(
-                    item => item.status === 'completed' || item.status === 'resolved'
-                ).length;
-
-                // Calculate average response time
-                const completedItems = [...userRequests, ...userOutages].filter(
-                    item => item.status === 'completed' || item.status === 'resolved'
-                );
-                
-                let avgTime = 'N/A';
-                if (completedItems.length > 0) {
-                    const totalHours = completedItems.reduce((sum, item) => {
-                        const created = new Date(item.created_at);
-                        const updated = new Date(item.updated_at);
-                        const hours = (updated - created) / (1000 * 60 * 60);
-                        return sum + hours;
-                    }, 0);
-                    avgTime = `${(totalHours / completedItems.length).toFixed(1)} hrs`;
-                }
-
-                setStats({
-                    powerStatus: 'Active',
-                    openTickets: openCount,
-                    resolvedIssues: resolvedCount,
-                    avgResponseTime: avgTime
-                });
-
-                // Format recent tickets
-                const allTickets = [
-                    ...userRequests.map(r => ({
-                        id: r.ticket_id,
-                        title: formatServiceType(r.service_type),
-                        status: r.status,
-                        date: new Date(r.created_at).toLocaleDateString(),
-                        location: r.full_address,
-                        technician: r.assigned_to_username || 'Unassigned'
-                    })),
-                    ...userOutages.map(o => ({
-                        id: o.ticket_id,
-                        title: 'Power Outage Report',
-                        status: o.status,
-                        date: new Date(o.created_at).toLocaleDateString(),
-                        location: o.location,
-                        technician: o.assigned_to_username || 'Unassigned'
-                    }))
-                ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
-
-                setRecentTickets(allTickets);
+            const completedItems = all.filter(i => doneStatuses.has(i.status) && i.updated_at && i.created_at);
+            let avgTime = 'N/A';
+            if (completedItems.length > 0) {
+                const totalHours = completedItems.reduce((sum, item) => {
+                    const hrs = (new Date(item.updated_at) - new Date(item.created_at)) / 3600000;
+                    return sum + Math.abs(hrs);
+                }, 0);
+                avgTime = `${(totalHours / completedItems.length).toFixed(1)} hrs`;
             }
 
-            setLoading(false);
+            setStats({ powerStatus: 'Active', openTickets: openCount, resolvedIssues: resolvedCount, avgResponseTime: avgTime });
+
+            // --- Recent tickets (last 5 newest) ---
+            const mapped = [
+                ...userRequests.map(r => ({
+                    id: r.ticket_id || r.id,
+                    title: formatServiceType(r.service_type),
+                    status: r.status,
+                    rawDate: new Date(r.created_at),
+                    date: new Date(r.created_at).toLocaleDateString(),
+                    location: r.full_address || r.city || 'N/A',
+                    technician: r.assigned_to_username || 'Unassigned'
+                })),
+                ...userOutages.map(o => ({
+                    id: o.ticket_id || o.id,
+                    title: 'Power Outage Report',
+                    status: o.status,
+                    rawDate: new Date(o.created_at),
+                    date: new Date(o.created_at).toLocaleDateString(),
+                    location: o.location || o.subcity || 'N/A',
+                    technician: o.assigned_to_username || 'Unassigned'
+                }))
+            ].sort((a, b) => b.rawDate - a.rawDate);
+
+            setRecentTickets(mapped.slice(0, 5));
+
+            // --- Real chart: requests per month (last 6 months) ---
+            const now = new Date();
+            const monthLabels = Array.from({ length: 6 }, (_, i) => {
+                const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+                return { label: d.toLocaleString('default', { month: 'short' }), year: d.getFullYear(), month: d.getMonth() };
+            });
+            const chartData = monthLabels.map(({ label, year, month }) => {
+                const inMonth = (items) => items.filter(i => {
+                    const d = new Date(i.created_at);
+                    return d.getFullYear() === year && d.getMonth() === month;
+                });
+                const reqs = inMonth(userRequests).length + inMonth(userOutages).length;
+                const done = inMonth([...userRequests, ...userOutages].filter(i => doneStatuses.has(i.status))).length;
+                return { month: label, requests: reqs, completed: done };
+            });
+            setServiceRequests(chartData);
+
+            // --- Pie chart: real status distribution ---
+            const pending    = all.filter(i => i.status === 'pending' || i.status === 'under_review').length;
+            const inProgress = all.filter(i => i.status === 'in_progress' || i.status === 'assigned' || i.status === 'approved').length;
+            setRequestStatus([
+                { name: 'Completed', value: resolvedCount,  color: '#10b981' },
+                { name: 'In Progress', value: inProgress,   color: '#3b82f6' },
+                { name: 'Pending',   value: pending,        color: '#f59e0b' },
+            ]);
+
+            // --- Real outage history by location ---
+            const byLocation = {};
+            userOutages.forEach(o => {
+                const area = o.subcity || o.city || o.location || 'Unknown Area';
+                if (!byLocation[area]) byLocation[area] = { outages: 0, totalHours: 0, count: 0 };
+                byLocation[area].outages += 1;
+                if (o.created_at && o.updated_at) {
+                    const hrs = Math.abs((new Date(o.updated_at) - new Date(o.created_at)) / 3600000);
+                    byLocation[area].totalHours += hrs;
+                    byLocation[area].count += 1;
+                }
+            });
+            const outageRows = Object.entries(byLocation).map(([area, v]) => ({
+                area,
+                outages: v.outages,
+                avgDuration: v.count > 0 ? `${(v.totalHours / v.count).toFixed(1)} hrs` : 'N/A'
+            }));
+            setOutageHistory(outageRows);
+
         } catch (error) {
             console.error('Error fetching dashboard data:', error);
+        } finally {
             setLoading(false);
         }
     };
@@ -167,31 +204,7 @@ const CustomerDashboard = () => {
         }
     ];
 
-    // Service Requests Data (mock for chart)
-    const serviceRequests = [
-        { month: 'Jan', requests: 2, completed: 2 },
-        { month: 'Feb', requests: 3, completed: 3 },
-        { month: 'Mar', requests: 1, completed: 1 },
-        { month: 'Apr', requests: 4, completed: 3 },
-        { month: 'May', requests: 2, completed: 2 },
-        { month: 'Jun', requests: 3, completed: 3 }
-    ];
-
-    // Outage History (mock for table)
-    const outageHistory = [
-        { area: 'Bole', outages: 3, avgDuration: '2.5 hrs' },
-        { area: 'Megenagna', outages: 2, avgDuration: '1.8 hrs' },
-        { area: 'Kirkos', outages: 4, avgDuration: '3.2 hrs' },
-        { area: 'Gurd Shola', outages: 1, avgDuration: '1.5 hrs' },
-        { area: 'Addis Central', outages: 2, avgDuration: '2.0 hrs' }
-    ];
-
-    // Request Status Distribution (calculated from real data)
-    const requestStatus = [
-        { name: 'Completed', value: stats.resolvedIssues, color: '#10b981' },
-        { name: 'In Progress', value: Math.floor(stats.openTickets / 2), color: '#3b82f6' },
-        { name: 'Pending', value: Math.ceil(stats.openTickets / 2), color: '#f59e0b' }
-    ];
+    // serviceRequests, outageHistory, requestStatus are all set from real API data in fetchDashboardData
 
     const getStatusColor = (status) => {
         switch (status) {
@@ -222,7 +235,7 @@ const CustomerDashboard = () => {
                 <div className="mb-8 flex items-start justify-between">
                     <div>
                         <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
-                            Welcome Back, John!
+                            Welcome Back, {(() => { try { const u = JSON.parse(localStorage.getItem('user') || '{}'); return u.firstName || u.first_name || u.username || 'Customer'; } catch(e){ return 'Customer'; } })()}!
                         </h1>
                         <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
                             Here's your power service overview
@@ -389,7 +402,13 @@ const CustomerDashboard = () => {
                             </tr>
                         </thead>
                         <tbody className={`${darkMode ? 'divide-gray-700' : 'divide-gray-200'} divide-y`}>
-                            {outageHistory.map((item, idx) => (
+                            {outageHistory.length === 0 ? (
+                                <tr>
+                                    <td colSpan={4} className={`p-6 text-center text-sm ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+                                        No outage reports submitted yet.
+                                    </td>
+                                </tr>
+                            ) : outageHistory.map((item, idx) => (
                                 <tr key={idx} className={darkMode ? 'hover:bg-[#141b2d]' : 'hover:bg-gray-50'}>
                                     <td className={`p-3 font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>
                                         {item.area}

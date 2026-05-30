@@ -97,7 +97,6 @@ const Relocation = ({ initialFormData = {} }) => {
 
       setSubmitted(true);
       setErrors({});
-      setTimeout(() => navigate('/ticket'), 800);
     } catch (err) {
       setErrors({ submit: err.message || 'Submission failed' });
     } finally {
@@ -213,8 +212,8 @@ const Relocation = ({ initialFormData = {} }) => {
           )}
 
           <div className="pt-2">
-            <button type="submit" disabled={submitting} className="w-full py-3 bg-blue-600 text-white rounded-lg">
-              {submitting ? 'Submitting...' : <><Send className="mr-2" /> Submit Relocation Request</>}
+            <button type="submit" disabled={submitting} className={`w-full py-3 bg-blue-600 text-white rounded-lg flex items-center justify-center transition-all ${submitting ? 'opacity-70 cursor-not-allowed' : 'hover:bg-blue-700'}`}>
+              {submitting ? 'Uploading Documents & Submitting...' : <><Send size={20} className="mr-2" /> Submit Relocation Request</>}
             </button>
           </div>
         </form>

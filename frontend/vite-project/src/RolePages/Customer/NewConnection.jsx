@@ -84,70 +84,83 @@ const NewConnection = () => {
     e.preventDefault();
     const newErrors = {};
     if (!formData.fullName) newErrors.fullName = 'Full name is required';
-    if (!formData.phone) newErrors.phone = 'Phone is required';
-    
-    if (!formData.idCopy) newErrors.idCopy = 'ID copy is required';
+    if (!formData.phone)    newErrors.phone    = 'Phone is required';
+    if (!formData.idCopy)   newErrors.idCopy   = 'ID copy is required';
     if (!formData.proofOfOwnership) newErrors.proofOfOwnership = 'Proof of ownership or lease is required';
-    if (!formData.buildingPermit) newErrors.buildingPermit = 'Building permit is required';
+    if (!formData.buildingPermit)   newErrors.buildingPermit   = 'Building permit is required';
     if (Object.keys(newErrors).length) { setErrors(newErrors); return; }
 
     setSubmitting(true);
     try {
-      const ticketId = `SRV-2024-${Math.floor(Math.random() * 10000).toString().padStart(5, '0')}`;
+      const user    = JSON.parse(localStorage.getItem('user') || 'null');
+      const userId  = user?.id || user?.userID || null;
+      const ticketId = `SR-new-service-${Date.now()}`;
       setGeneratedTicketId(ticketId);
 
+      // --- Step 1: Upload documents ---
       const uploadForm = new FormData();
       uploadForm.append('ticketId', ticketId);
-      // match backend expectations: append documents (ID copy, proof of ownership, optional permit)
       [formData.idCopy, formData.proofOfOwnership, formData.buildingPermit].forEach(f => { if (f) uploadForm.append('documents', f); });
 
-      const upRes = await fetch(API_ENDPOINTS.uploads.serviceDocuments, { method: 'POST', body: uploadForm });
+      const upRes  = await fetch(API_ENDPOINTS.uploads.serviceDocuments, { method: 'POST', body: uploadForm });
       const upData = await upRes.json();
       if (!upData.success) throw new Error(upData.error || 'Upload failed');
 
       const documentMetadata = upData.documents;
       const fullAddress = [formData.city, formData.subCity, formData.woreda, formData.houseNumber].filter(Boolean).join(', ');
 
-      const user = JSON.parse(localStorage.getItem('user') || 'null');
-      const userId = user?.id || null;
-
-      const payload = {
+      // --- Step 2: POST to the standard service-requests endpoint (same as relocation / meter-separation) ---
+      // This ensures the ticket appears on the customer Ticket tracking page.
+      const srPayload = {
         ticketId,
-        userId,
-        fullName: formData.fullName,
-        phone: formData.phone,
-        city: formData.city,
-        subCity: formData.subCity,
-        woreda: formData.woreda,
-        houseNumber: formData.houseNumber,
-        tariffPlan: formData.tariffPlan,
-        documents: documentMetadata
+        serviceType: 'new-service',
+        fullName:    formData.fullName,
+        phone:       formData.phone,
+        city:        formData.city,
+        woreda:      formData.woreda,
+        kebele:      formData.subCity,
+        subCity:     formData.subCity,
+        fullAddress,
+        createdBy:   userId,
+        documents:   documentMetadata,
+        details: {
+          tariffPlan:  formData.tariffPlan,
+          houseNumber: formData.houseNumber,
+        }
       };
 
-      console.log('Submitting new connection request:', payload);
-
-      console.log('API Endpoint:', API_ENDPOINTS.newConnections.base);
-      
-      const res = await fetch(API_ENDPOINTS.newConnections.base, {
+      const srRes  = await fetch(API_ENDPOINTS.serviceRequests.base, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(srPayload)
       });
-      
-      console.log('Response status:', res.status);
-      const data = await res.json();
-      console.log('Response data:', data);
-      
-      if (!data.success) {
-        const errorMsg = data.details || data.error || 'Failed to create request';
-        console.error('API Error:', errorMsg);
-        throw new Error(errorMsg);
-      }
+      const srData = await srRes.json();
+      if (!srData.success) throw new Error(srData.error || srData.details || 'Failed to create service request');
+
+      // --- Step 3 (optional back-compat): also write to new-connections table ---
+      try {
+        await fetch(API_ENDPOINTS.newConnections.base, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ticketId,
+            userId,
+            fullName:    formData.fullName,
+            phone:       formData.phone,
+            city:        formData.city,
+            subCity:     formData.subCity,
+            woreda:      formData.woreda,
+            houseNumber: formData.houseNumber,
+            tariffPlan:  formData.tariffPlan,
+            documents:   documentMetadata
+          })
+        });
+      } catch (_) { /* non-fatal */ }
 
       setSubmitted(true);
       setErrors({});
-      setTimeout(() => navigate('/ticket'), 800);
     } catch (err) {
+      console.error('New connection submission error:', err);
       setErrors({ submit: err.message || 'Submission failed' });
     } finally {
       setSubmitting(false);
@@ -279,8 +292,8 @@ const NewConnection = () => {
           </div>
         )}
 
-        <button type="submit" disabled={submitting} className="w-full py-3 bg-blue-600 text-white rounded-lg flex items-center justify-center">
-          {submitting ? 'Submitting...' : <><Send className="mr-2" /> Submit Request</>}
+        <button type="submit" disabled={submitting} className={`w-full py-3 bg-blue-600 text-white rounded-lg flex items-center justify-center transition-all ${submitting ? 'opacity-70 cursor-not-allowed' : 'hover:bg-blue-700'}`}>
+          {submitting ? 'Uploading Documents & Submitting...' : <><Send size={20} className="mr-2" /> Submit Request</>}
         </button>
       </form>
       )}

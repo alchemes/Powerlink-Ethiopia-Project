@@ -48,7 +48,6 @@ const UpgradeTariff = () => {
         setMessage({ type: 'success', text: 'Upgrade request submitted.' });
         localStorage.setItem('currentTariff', newTariff);
         setCurrentTariff(newTariff);
-        setTimeout(() => navigate('/dashboard'), 1200);
       } else {
         setMessage({ type: 'error', text: data.message || 'Failed to submit request' });
       }

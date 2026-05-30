@@ -364,8 +364,6 @@ const RequestService = () => {
 
                 setSubmitted(true);
                 setErrors({});
-                // Redirect to My Tickets so the new ticket is fetched and shown
-                setTimeout(() => navigate('/ticket'), 800);
             } else {
                 throw new Error(data.error || 'Failed to submit request');
             }

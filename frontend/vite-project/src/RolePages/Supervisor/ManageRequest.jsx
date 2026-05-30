@@ -194,6 +194,17 @@ const ManageRequest = () => {
     };
 
     const handleAssign = (requestId, techId, timeSlot) => {
+        if (!selectedRequest) return;
+        
+        // Prevent assignment if it's a service request (not an outage) and hasn't been approved yet
+        const isOutage = (selectedRequest.serviceType || '').toLowerCase() === 'outage' || (selectedRequest.id || '').startsWith('OUT');
+        const unapprovedStatuses = ['pending', 'under_review', 'rejected'];
+        
+        if (!isOutage && unapprovedStatuses.includes((selectedRequest.status || '').toLowerCase())) {
+            alert('Please validate the document first before assigning a technician.');
+            return;
+        }
+
         setAssignedTech({ ...assignedTech, [requestId]: { techId, timeSlot } });
 
         // perform API assignment

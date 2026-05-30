@@ -13,10 +13,12 @@ const AssignTasks = () => {
     const [formData, setFormData] = useState({
         title: '',
         technician: '',
+        technicianId: '',
         priority: 'medium',
         dueDate: '',
         description: ''
     });
+    const [fullTechniciansList, setFullTechniciansList] = useState([]);
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -27,6 +29,7 @@ const AssignTasks = () => {
                 .then(r => r.json())
                 .then(d => {
                     if (d && d.success) {
+                        setFullTechniciansList(d.technicians);
                         const techNames = d.technicians.map(t => `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.employeeID);
                         setTechniciansList(techNames);
                     }
@@ -67,6 +70,13 @@ const AssignTasks = () => {
     };
 
     const handleEditTask = (task) => {
+        // Prevent assigning if document is not approved yet
+        const unapprovedStatuses = ['pending', 'under_review', 'rejected'];
+        if (unapprovedStatuses.includes((task.status || '').toLowerCase())) {
+            alert('Please validate the document first before assigning a technician.');
+            return;
+        }
+
         setFormData({
             title: task.title,
             technician: task.technician,
@@ -78,12 +88,43 @@ const AssignTasks = () => {
         setShowForm(true);
     };
 
-    const handleSaveTask = (e) => {
+    const handleSaveTask = async (e) => {
         e.preventDefault();
+        
         if (editingId) {
-            setTasks(tasks.map(t => t.id === editingId ? { ...t, ...formData } : t));
-        } else {
-            setTasks([...tasks, { id: Date.now(), ...formData, status: 'pending' }]);
+            try {
+                // Find technician ID
+                const selectedTech = fullTechniciansList.find(t => 
+                    (`${t.firstName || ''} ${t.lastName || ''}`.trim() || t.employeeID) === formData.technician
+                );
+                const techId = selectedTech ? (selectedTech.userID || selectedTech.id || selectedTech.ID) : null;
+
+                if (!techId) {
+                    alert('Please select a valid technician.');
+                    return;
+                }
+
+                const payload = {
+                    assigned_to: techId,
+                    status: 'assigned',
+                    priority: formData.priority,
+                };
+
+                const res = await fetch(`${API_ENDPOINTS.serviceRequests.base}/${editingId}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!data.success) throw new Error(data.error || 'Failed to assign technician');
+
+                setTasks(tasks.map(t => t.id === editingId ? { ...t, ...formData, status: 'assigned' } : t));
+                alert('Technician assigned successfully!');
+            } catch (err) {
+                console.error('Assignment error:', err);
+                alert(`Failed to assign: ${err.message}`);
+                return;
+            }
         }
         setShowForm(false);
     };

@@ -158,9 +158,6 @@ const TariffChangeRequest = () => {
 
             if (response.data.success) {
                 setSubmitted(true);
-                setTimeout(() => {
-                    navigate('/ticket');
-                }, 3000);
             }
         } catch (error) {
             console.error('Submit error:', error);
