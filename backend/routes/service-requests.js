@@ -3,23 +3,34 @@ const pool = require('../config/database');
 
 const router = express.Router();
 const sse = require('../sse');
+const { sendEmailNotification } = require('../utils/mailer');
 
 // Helper to send targeted notifications
 async function sendNotification(userId, role, title, message, type='info') {
   try {
     if (userId) {
+      const uRes = await pool.query('SELECT email, role FROM users WHERE id = $1', [userId]);
+      const user = uRes.rows[0];
+
       await pool.query(
         "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
         [userId, type, title, message]
       );
       sse.broadcast('notification', { title, message, type, time: new Date() }, userId);
+
+      if (user && user.role === 'customer' && user.email) {
+        await sendEmailNotification(user.email, title, message);
+      }
     } else if (role) {
-      const users = await pool.query("SELECT id FROM users WHERE role = $1", [role]);
+      const users = await pool.query("SELECT id, email FROM users WHERE role = $1", [role]);
       for (const u of users.rows) {
         await pool.query(
           "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
           [u.id, type, title, message]
         );
+        if (role === 'customer' && u.email) {
+          await sendEmailNotification(u.email, title, message);
+        }
       }
       sse.broadcast('notification', { title, message, type, time: new Date() }, null, role);
     }

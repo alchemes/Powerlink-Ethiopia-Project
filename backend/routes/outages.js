@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
         estimated_affected,
         created_at,
         updated_at
-      FROM outage_reports 
+      FROM outages 
       WHERE status != 'resolved'
       ORDER BY created_at DESC
     `);
@@ -56,7 +56,7 @@ router.get('/user/:userId', async (req, res) => {
         estimated_affected,
         created_at,
         updated_at
-      FROM outage_reports 
+      FROM outages 
       WHERE reported_by = $1
       ORDER BY created_at DESC
     `, [userId]);
@@ -99,7 +99,7 @@ router.post('/', async (req, res) => {
     }
 
     const result = await pool.query(`
-      INSERT INTO outage_reports (
+      INSERT INTO outages (
         title, 
         description, 
         outage_type, 
@@ -148,7 +148,7 @@ router.patch('/:id/status', async (req, res) => {
     const { status, technician_notes } = req.body;
 
     const result = await pool.query(`
-      UPDATE outage_reports 
+      UPDATE outages 
       SET 
         status = $1,
         technician_notes = COALESCE($2, technician_notes),

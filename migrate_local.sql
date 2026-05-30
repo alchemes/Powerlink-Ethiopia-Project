@@ -99,6 +99,20 @@ CREATE INDEX IF NOT EXISTS idx_announcement1_type       ON public.announcement1(
 CREATE INDEX IF NOT EXISTS idx_announcement1_created_at ON public.announcement1(created_at);
 
 -- ============================================================
+-- 3.5 NOTIFICATIONS TABLE
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id         SERIAL PRIMARY KEY,
+    user_id    INTEGER REFERENCES public.users(id) ON DELETE CASCADE,
+    type       VARCHAR(50) DEFAULT 'info',
+    title      VARCHAR(255) NOT NULL,
+    message    TEXT NOT NULL,
+    is_read    BOOLEAN DEFAULT false,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON public.notifications(user_id);
+
+-- ============================================================
 -- 4. OUTAGES TABLE
 -- ============================================================
 CREATE TABLE IF NOT EXISTS public.outages (

@@ -99,15 +99,16 @@ router.post('/', async (req, res) => {
     `, [title, content, type, priority, startAtVal || null, expires_at || null, is_active, created_by || null]);
 
     const sse = require('../sse');
+    const { sendEmailNotification } = require('../utils/mailer');
     
     // Create notifications for targeted users
     let userQuery = '';
     if (target === 'all') {
-      userQuery = 'SELECT id, role FROM users';
+      userQuery = 'SELECT id, role, email FROM users';
     } else if (target === 'customers') {
-      userQuery = "SELECT id, role FROM users WHERE role = 'customer'";
+      userQuery = "SELECT id, role, email FROM users WHERE role = 'customer'";
     } else if (target === 'special') {
-      userQuery = "SELECT id, role FROM users WHERE role = 'business'";
+      userQuery = "SELECT id, role, email FROM users WHERE role = 'business'";
     }
 
     if (userQuery) {
@@ -117,6 +118,10 @@ router.post('/', async (req, res) => {
           "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
           [u.id, type, title, content]
         );
+        // Only send emails to customers
+        if (u.role === 'customer' && u.email) {
+            await sendEmailNotification(u.email, title, content);
+        }
       }
     }
 
