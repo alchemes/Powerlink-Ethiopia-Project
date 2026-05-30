@@ -36,7 +36,7 @@ const TaskList = () => {
             const data = await res.json();
             
             if (data.success) {
-                const techTasks = data.requests.filter(req => req.assigned_to === userId);
+                const techTasks = data.requests.filter(req => String(req.assigned_to) === String(userId));
                 const mapped = techTasks.map(req => ({
                     id: req.ticket_id || req.id,
                     realId: req.id,
@@ -83,31 +83,49 @@ const TaskList = () => {
         'Escalated to Supervisor'
     ];
 
-    const handleStatusUpdate = (taskId, status) => {
-        const updatedTasks = tasks.map(task =>
-            task.id === taskId ? { ...task, status: status.toLowerCase() } : task
-        );
-        setTasks(updatedTasks);
-        setTaskStatus(status);
+    const handleStatusUpdate = async (taskId, status) => {
+        const task = tasks.find(t => t.id === taskId);
+        if (!task) return;
 
-        // UC-13 Step 5: System notifies supervisor, users, customers
-        console.log(`Status updated for ${taskId}: ${status}`);
-        console.log('Notifying supervisor, users, and customers...');
+        let dbStatus = 'in_progress';
+        const lower = status.toLowerCase();
+        if (lower.includes('completed')) dbStatus = 'completed';
+        else if (lower.includes('cannot complete')) dbStatus = 'rejected';
 
-        // UC-13 Step 6: Map and reports are updated
-        console.log('Updating GIS map and system reports...');
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/service-requests/${task.realId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: dbStatus, supervisor_notes: `Technician Update: ${status}` })
+            });
 
-        if (status === 'Cannot Complete') {
-            // UC-13 Alternative: Inform supervisor via chat
-            alert('Task cannot be completed. Please inform supervisor via chat with reason.');
-        }
+            const data = await res.json();
+            
+            if (res.ok && data.success) {
+                const updatedTasks = tasks.map(t =>
+                    t.id === taskId ? { ...t, status: dbStatus } : t
+                );
+                setTasks(updatedTasks);
+                setTaskStatus(status);
 
-        if (status === 'Completed Successfully') {
-            // Show success message
-            setTimeout(() => {
-                setSelectedTask(null);
-                setTaskStatus('');
-            }, 2000);
+                console.log(`Status updated for ${taskId}: ${dbStatus}`);
+
+                if (dbStatus === 'rejected') {
+                    alert('Task cannot be completed. Please inform supervisor via chat with reason.');
+                }
+
+                if (dbStatus === 'completed') {
+                    setTimeout(() => {
+                        setSelectedTask(null);
+                        setTaskStatus('');
+                    }, 2000);
+                }
+            } else {
+                alert('Failed to update status: ' + (data.error || 'Unknown error'));
+            }
+        } catch (error) {
+            console.error('Error updating status:', error);
+            alert('Network error while updating status');
         }
     };
 

@@ -50,6 +50,11 @@ const DocValidation = () => {
                 // Transform service requests into document entries
                 const allDocs = [];
                 data.requests.forEach(request => {
+                    // Skip outage requests as they do not require document validation
+                    if ((request.service_type || '').toLowerCase() === 'outage' || (request.ticket_id || '').startsWith('OUT')) {
+                        return;
+                    }
+
                     const requestDocs = request.documents || [];
                     
                     // Group all documents for this request
@@ -647,13 +652,13 @@ const DocValidation = () => {
                                                 onClick={() => handleApprove(selectedDoc.id)}
                                                 className={`w-full py-3 ${darkMode ? 'bg-green-600 hover:bg-green-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded-lg font-bold flex items-center justify-center`}
                                             >
-                                                <CheckCircle className="mr-2" /> Approve All Documents
+                                                <CheckCircle className="mr-2" /> {selectedDoc.documentCount > 0 ? 'Approve All Documents' : 'Approve Request'}
                                             </button>
                                             <button
                                                 onClick={() => handleReject(selectedDoc.id)}
                                                 className={`w-full py-3 ${darkMode ? 'bg-red-600 hover:bg-red-700' : 'bg-red-600 hover:bg-red-700'} text-white rounded-lg font-bold flex items-center justify-center`}
                                             >
-                                                <XCircle className="mr-2" /> Reject Documents
+                                                <XCircle className="mr-2" /> {selectedDoc.documentCount > 0 ? 'Reject Documents' : 'Reject Request'}
                                             </button>
                                         </div>
                                     ) : (

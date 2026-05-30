@@ -35,6 +35,9 @@ import TaskList from './RolePages/Technician/TaskList';
 import TechDashboard from './RolePages/Technician/TechDashboard';
 import TechnicianNotifications from './RolePages/Technician/TechnicianNotifications';
 import TechLayout from './RolePages/Technician/TechLayout';
+import TechnicianMap from './RolePages/Technician/TechnicianMap';
+import TechnicianHistory from './RolePages/Technician/TechnicianHistory';
+import TechnicianProfile from './RolePages/Technician/TechnicianProfile';
 import Chat from './RolePages/Admin/Chat';
 import DashboardWrapper from './DashboardWrapper';
 
@@ -82,6 +85,9 @@ function App() {
           <Route path="/technician-dashboard" element={<TechDashboard />} />
           <Route path="/technician/notifications" element={<TechnicianNotifications />} />
           <Route path="/technician/chat" element={<Chat />} />
+          <Route path="/technician-map" element={<TechnicianMap />} />
+          <Route path="/technician/history" element={<TechnicianHistory />} />
+          <Route path="/technician/profile" element={<TechnicianProfile />} />
         </Route>
       </Routes>
     </BrowserRouter>

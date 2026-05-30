@@ -38,29 +38,29 @@ router.post('/', async (req, res) => {
     // Use a default location (Addis Ababa coordinates) - can be updated later
     const serviceRequestResult = await client.query(`
       INSERT INTO public."ServiceRequest" (
-        requesttype,
-        location,
+        "requestType",
+        location_text,
         status,
         priority,
-        userid,
+        "userID",
         description,
-        submissiondate
+        "submissionDate"
       ) VALUES (
         'NewConnection',
-        ST_SetSRID(ST_MakePoint(38.7578, 9.0320), 4326)::geography,
+        'Addis Ababa',
         'Pending',
         'Normal',
         $1,
         $2,
         NOW()
       )
-      RETURNING ticketid
+      RETURNING "ticketID"
     `, [
       userId,
       JSON.stringify(descriptionObj)
     ]);
 
-    const serviceRequestId = serviceRequestResult.rows[0].ticketID;
+    const serviceRequestId = serviceRequestResult.rows[0].ticketID || serviceRequestResult.rows[0].ticketid;
 
     // Step 2: Insert into new_connection_requests table
     const result = await client.query(`
@@ -99,27 +99,8 @@ router.post('/', async (req, res) => {
     const newConnectionId = result.rows[0].id;
 
     // Step 3: Save each document to the Document table
-    // Use the ServiceRequest ticketID as the requestID
-    if (documents && Array.isArray(documents) && documents.length > 0) {
-      for (const doc of documents) {
-        // Extract file info from document metadata
-        const fileName = doc.storedName || doc.originalName || doc.filename || 'unknown';
-        const fileType = doc.type || doc.mimetype || doc.fileType || 'application/octet-stream';
-        const filePath = doc.path || doc.filepath || '';
+    // Removed because Document table no longer exists, documents are saved as JSON in service_requests/new_connection_requests
 
-        await client.query(
-          `INSERT INTO public."Document" (
-              filename,
-              filetype,
-              filepath,
-              requestid,
-              validationstatus,
-              uploaddate
-            ) VALUES ($1, $2, $3, $4, $5, NOW())`,
-            [fileName, fileType, filePath, serviceRequestId, 'Pending']
-        );
-      }
-    }
 
     await client.query('COMMIT');
 

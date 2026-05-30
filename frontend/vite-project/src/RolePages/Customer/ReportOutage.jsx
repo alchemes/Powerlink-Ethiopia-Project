@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { MapPin, Navigation, Map, CheckCircle } from 'lucide-react';
 import OpenStreetMapOutage from '../../components/OpenStreetMapOutage';
-
+import { API_ENDPOINTS } from '../../config/api';
 const ReportOutage = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
     const [showMap, setShowMap] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [errors, setErrors] = useState({});
     const [step, setStep] = useState(1);
+    const [finalTicketId, setFinalTicketId] = useState('');
 
     const [outageData, setOutageData] = useState({
         location: '',
@@ -106,7 +107,7 @@ const ReportOutage = () => {
         }
     };
 
-    const handleSubmitOutage = (e) => {
+    const handleSubmitOutage = async (e) => {
         e.preventDefault();
         const newErrors = {};
 
@@ -120,24 +121,72 @@ const ReportOutage = () => {
         }
 
         const ticketId = `OUT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 100000)).padStart(5, '0')}`;
+        
+        try {
+            const userStr = localStorage.getItem('user');
+            const user = userStr ? JSON.parse(userStr) : {};
+            const createdBy = user.id || user.userID || user.ID || null;
+            const fullName = user.firstName ? `${user.firstName} ${user.lastName}` : (user.username || 'Customer');
+            const phone = user.phone || 'Unknown';
+            
+            const payload = {
+                ticket_id: ticketId,
+                service_type: 'outage',
+                full_name: fullName,
+                phone: phone,
+                full_address: outageData.location,
+                city: 'Addis Ababa', // Default or parse from location
+                description: JSON.stringify({
+                    ...outageData,
+                    outageType: outageData.outageType,
+                    reason: outageData.reason,
+                    urgency: outageData.urgency,
+                    estimatedAffected: outageData.estimatedAffected,
+                    description: outageData.description,
+                    fullName: fullName,
+                    phone: phone,
+                    fullAddress: outageData.location,
+                }),
+                created_by: createdBy
+            };
 
-        console.log('Outage reported:', { ...outageData, ticketId });
-        setSubmitted(true);
-        setErrors({});
-
-        setTimeout(() => {
-            setSubmitted(false);
-            setStep(1);
-            setOutageData({
-                location: '',
-                coordinates: null,
-                outageType: 'complete',
-                reason: '',
-                description: '',
-                estimatedAffected: 'household',
-                urgency: 'medium'
+            const response = await fetch(API_ENDPOINTS.serviceRequests.base, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
             });
-        }, 3000);
+
+            const data = await response.json();
+            
+            if (data.success) {
+                console.log('Outage reported successfully:', data);
+                setFinalTicketId(ticketId);
+                setSubmitted(true);
+                setErrors({});
+
+                setTimeout(() => {
+                    setSubmitted(false);
+                    setStep(1);
+                    setFinalTicketId('');
+                    setOutageData({
+                        location: '',
+                        coordinates: null,
+                        outageType: 'complete',
+                        reason: '',
+                        description: '',
+                        estimatedAffected: 'household',
+                        urgency: 'medium'
+                    });
+                }, 3000);
+            } else {
+                setErrors({ description: data.error || 'Failed to submit outage report' });
+            }
+        } catch (error) {
+            console.error('Error submitting outage:', error);
+            setErrors({ description: 'Network error submitting report' });
+        }
     };
 
     if (submitted) {
@@ -156,7 +205,7 @@ const ReportOutage = () => {
                     <div className={`p-4 rounded-lg ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} mb-4`}>
                         <p className={`text-sm ${darkMode ? 'text-gray-500' : 'text-gray-600'}`}>Ticket ID</p>
                         <p className={`text-lg font-bold ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>
-                            OUT-2024-{String(Math.floor(Math.random() * 100000)).padStart(5, '0')}
+                            {finalTicketId}
                         </p>
                     </div>
                 </div>

@@ -138,8 +138,9 @@ const MeterSeparation = () => {
         ticketId: id,
         serviceType: 'meter-separation',
         bpNumber: formData.bpNumber,
-        phone: user?.phoneNumber || user?.phone || null,
-        fullName: user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : user?.name || null,
+        phone: user?.phoneNumber || user?.phone || 'Unknown',
+        fullName: user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : (user?.name || user?.username || 'Customer'),
+        fullAddress: fullAddress,
         createdBy: userId,
         documents: documentMetadata,
         meterSeparation: {

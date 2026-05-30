@@ -58,13 +58,19 @@ const Relocation = ({ initialFormData = {} }) => {
 
       const documents = upData.documents;
       const user = JSON.parse(localStorage.getItem('user') || 'null');
-      const userId = user?.id || null;
+      const userId = user?.id || user?.userID || user?.ID || null;
+      const fullName = user?.firstName ? `${user.firstName} ${user.lastName}` : (user?.username || 'Customer');
+      const phone = user?.phone || 'Unknown';
+      const fullAddress = mode === 'move-connection' ? `${form.newCity}, ${form.newWoreda}` : form.nearbyLandmark;
 
       const payload = {
         ticketId: id,
         serviceType: 'relocation',
         relocationType: mode,
         createdBy: userId,
+        fullName,
+        phone,
+        fullAddress,
         documents
       };
 

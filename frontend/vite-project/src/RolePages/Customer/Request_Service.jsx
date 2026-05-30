@@ -293,9 +293,9 @@ const RequestService = () => {
                 ticketId: ticketId,
                 serviceType: selectedService,
                 // Backend requires `phone` — prefer oldPhone for name-change or user's registered phone
-                phone: formData.oldPhone || (user && (user.phoneNumber || user.phone || user.phonenumber)) || null,
+                phone: formData.oldPhone || (user && (user.phoneNumber || user.phone || user.phonenumber)) || 'Unknown',
                 // Provide a fullName field required by backend; for name-change prefer newCustomerName, fallback to oldCustomerName
-                fullName: selectedService === 'name-change' ? (formData.newCustomerName || formData.oldCustomerName || '') : null,
+                fullName: selectedService === 'name-change' ? (formData.newCustomerName || formData.oldCustomerName || 'Customer') : (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : (user?.name || user?.username || 'Customer')),
                 city: null,
                 woreda: null,
                 subCity: null,
@@ -483,7 +483,7 @@ const RequestService = () => {
 
                                             <div>
                                                 <label className="block mb-2 font-medium">Old BP Number *</label>
-                                                <input type="text" value={formData.oldBpNumber} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
+                                                <input type="text" value={formData.oldBpNumber} onChange={(e) => setFormData({ ...formData, oldBpNumber: e.target.value })} className="w-full p-3 border rounded bg-white" placeholder="Old BP Number" />
                                                 {errors.oldBpNumber && <p className="text-red-500 text-sm mt-1">{errors.oldBpNumber}</p>}
                                             </div>
 
@@ -495,7 +495,7 @@ const RequestService = () => {
 
                                             <div>
                                                 <label className="block mb-2 font-medium">Old Phone Number *</label>
-                                                <input type="tel" value={formData.oldPhone} readOnly className="w-full p-3 border rounded bg-gray-100 cursor-not-allowed" placeholder="Fetched from account" />
+                                                <input type="tel" value={formData.oldPhone} onChange={(e) => setFormData({ ...formData, oldPhone: e.target.value })} className="w-full p-3 border rounded bg-white" placeholder="Old phone number" />
                                                 {errors.oldPhone && <p className="text-red-500 text-sm mt-1">{errors.oldPhone}</p>}
                                             </div>
 

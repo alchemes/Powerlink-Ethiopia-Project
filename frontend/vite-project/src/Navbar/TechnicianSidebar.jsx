@@ -28,8 +28,8 @@ const TechnicianSidebar = () => {
         { icon: <Map />, label: 'Map View', path: '/technician-map' },
         { icon: <MessageSquare />, label: 'Chat', path: '/technician/chat' },
         { icon: <Bell />, label: 'Notifications', path: '/technician/notifications' },
-        { icon: <History />, label: 'History', path: '/history' },
-        { icon: <User />, label: 'My Profile', path: '/profile' }
+        { icon: <History />, label: 'History', path: '/technician/history' },
+        { icon: <User />, label: 'My Profile', path: '/technician/profile' }
     ];
 
     const handleLogout = () => {

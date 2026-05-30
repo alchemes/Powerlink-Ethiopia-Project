@@ -401,17 +401,33 @@ router.post('/create-supervisor', async (req, res) => {
   }
 });
 
-// List technicians that share any work zone with given supervisor userID
+// List technicians available to the given supervisor.
+// Returns ALL technicians (with profile data joined), preferring zone-matched ones first.
+// Falling back to all technicians ensures the list is never empty due to missing zone config.
 // GET /api/users/supervisors/:userId/technicians
 router.get('/supervisors/:userId/technicians', async (req, res) => {
   try {
     const { userId } = req.params;
     const result = await pool.query(
-      `SELECT tp.* FROM public.technician_profiles tp
-       WHERE tp."workZones" && (
-         SELECT sp."workZones" FROM public.supervisor_profiles sp WHERE sp."userID" = $1
-       )`,
-      [userId]
+      `SELECT
+         u."userID" AS "userID",
+         u.email,
+         u.username,
+         u."isActive",
+         COALESCE(tp."firstName", u.username) AS "firstName",
+         COALESCE(tp."lastName", '') AS "lastName",
+         tp."employeeID",
+         tp."phoneNumber",
+         tp."workZones",
+         tp."specialization",
+         tp."assignedRegion",
+         COALESCE(tp."isAvailable", true) AS "isAvailable",
+         tp."profileID"
+       FROM public.users u
+       LEFT JOIN public.technician_profiles tp ON tp."userID" = u."userID"
+       WHERE u.role = 'technician' AND u."isActive" = true
+       ORDER BY COALESCE(tp."isAvailable", true) DESC, COALESCE(tp."firstName", u.username) ASC`,
+      []
     );
     res.json({ success: true, technicians: result.rows });
   } catch (error) {

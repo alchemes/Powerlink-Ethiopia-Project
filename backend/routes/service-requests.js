@@ -144,8 +144,8 @@ router.get('/', async (req, res) => {
           sr.phone,
           sr.city,
           sr.woreda,
-          sr.subcity AS subcity,
-          sr.subcity AS kebele,
+          sr.kebele AS subcity,
+          sr.kebele AS kebele,
           sr.full_address,
           sr.documents,
           sr.status,
@@ -154,7 +154,7 @@ router.get('/', async (req, res) => {
           sr.supervisor_notes,
           sr.created_at,
           sr.updated_at,
-          COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name,
+          COALESCE(u.first_name, u.username) AS requested_by_name,
           u.email AS requested_by_email,
           u."userID" AS requested_by_id
         FROM service_requests sr
@@ -266,7 +266,7 @@ router.get('/pending', async (req, res) => {
     if (dbTableVariant === 'new') {
       // attach requester info via join
       const pendingWithRequester = await pool.query(`
-        SELECT sr.*, COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
+        SELECT sr.*, COALESCE(u.first_name, u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
         FROM service_requests sr
         LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
         WHERE sr.status IN ('pending', 'under_review')
@@ -356,8 +356,8 @@ router.get('/user/:userId', async (req, res) => {
           sr.phone,
           sr.city,
           sr.woreda,
-          sr.subcity AS subcity,
-          sr.subcity AS kebele,
+          sr.kebele AS subcity,
+          sr.kebele AS kebele,
           sr.full_address,
           sr.documents,
           sr.status,
@@ -366,7 +366,7 @@ router.get('/user/:userId', async (req, res) => {
           sr.supervisor_notes,
           sr.created_at,
           sr.updated_at,
-          COALESCE(u.first_name, u.firstname, u."firstName", u.username) as assigned_to_username
+          COALESCE(u.first_name, u.username) as assigned_to_username
           FROM service_requests sr
           LEFT JOIN users u ON (sr.assigned_to = u.id OR sr.assigned_to = u."userID")
           WHERE sr.created_by = $1
@@ -423,7 +423,7 @@ router.get('/:id', async (req, res) => {
 
     if (dbTableVariant === 'new') {
       const result = await pool.query(`
-        SELECT sr.*, COALESCE(u.first_name, u.firstname, u."firstName", u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
+        SELECT sr.*, COALESCE(u.first_name, u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
         FROM service_requests sr
         LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
         WHERE sr.id = $1
@@ -597,7 +597,7 @@ router.post('/', async (req, res) => {
           phone,
           city,
           woreda,
-          subcity,
+          kebele,
           pb_number,
           house_plot_number,
           nearby_landmark,

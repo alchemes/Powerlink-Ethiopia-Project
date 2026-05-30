@@ -83,7 +83,7 @@ const Ticket = () => {
         try {
             // Get user from localStorage
             const user = JSON.parse(localStorage.getItem('user') || 'null');
-            const userId = user?.id;
+            const userId = user?.id || user?.userID || user?.ID;
 
             console.log('=== TICKET FETCH DEBUG ===');
             console.log('User from localStorage:', user);
@@ -199,6 +199,18 @@ const Ticket = () => {
             });
         }
 
+        if (ticket.status === 'in_progress' || ticket.status === 'completed') {
+            const note = ticket.supervisor_notes || '';
+            let displayDetail = 'Technician is currently working on your request.';
+            if (note.startsWith('Technician Update: ')) {
+                displayDetail = note.replace('Technician Update: ', '');
+            }
+            updates.push({ 
+                time: ticket.updated_at ? new Date(ticket.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Pending', 
+                message: displayDetail 
+            });
+        }
+
         if (ticket.status === 'in_progress') {
             updates.push({
                 time: new Date(ticket.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -222,7 +234,8 @@ const Ticket = () => {
             'relocation': 'Service Relocation',
             'name-change': 'Name Change',
             'tariff-change': 'Tariff Change',
-            'meter-separation': 'Meter Separation'
+            'meter-separation': 'Meter Separation',
+            'outage': 'Outage Report'
         };
         return serviceMap[serviceType] || serviceType;
     };
@@ -314,6 +327,9 @@ const Ticket = () => {
                                             {ticket.status.toUpperCase()}
                                         </div>
                                                 {(() => {
+                                                    const isOutage = ticket.title.toLowerCase().includes('outage') || ticket.serviceType === 'outage' || (ticket.id && ticket.id.startsWith('OUT'));
+                                                    if (isOutage) return null; // Outages do not require payment
+
                                                     const key = ticket.dbId || ticket.id;
                                                     const pStatus = paymentsStatus[key] || paymentsStatus[ticket.id] || null;
                                                     // Show "Paid" button if payment status is confirmed or paid

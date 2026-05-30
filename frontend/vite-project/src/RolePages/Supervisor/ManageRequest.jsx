@@ -5,6 +5,7 @@ import {
     Wrench,
     Calendar,
     CheckCircle,
+    XCircle,
     Clock,
     AlertTriangle,
     Search,
@@ -60,7 +61,10 @@ const ManageRequest = () => {
                 })
                 .catch(err => console.error('Failed to fetch supervisor technicians', err));
         }
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            es.close();
+        };
     }, []);
 
     const fetchRequests = async () => {
@@ -147,18 +151,47 @@ const ManageRequest = () => {
 
     // Available technicians (fetched for this supervisor)
     const technicians = availableTechs.map(t => ({
-        id: t.profileID,
+        id: t.profileID || t.userID,
         userID: t.userID,
-        name: `${t.firstName || ''} ${t.lastName || ''}`.trim() || t.employeeID,
-        skills: [],
+        name: [t.firstName, t.lastName].filter(Boolean).join(' ').trim() || t.username || t.employeeID || `Tech #${t.userID}`,
+        skills: t.specialization ? [t.specialization] : [],
         status: t.isAvailable ? 'available' : 'busy',
-        zone: (t.workZones && t.workZones[0]) || ''
+        zone: (t.workZones && t.workZones[0]) || 'Any Zone'
     }));
 
     const timeSlots = [
         '08:00 - 10:00', '10:00 - 12:00', '12:00 - 14:00',
         '14:00 - 16:00', '16:00 - 18:00', 'Tomorrow Morning'
     ];
+
+    const handleOutageAction = async (action, requestId) => {
+        try {
+            const endpoint = action === 'approve' 
+                ? API_ENDPOINTS.serviceRequests.approve(requestId)
+                : API_ENDPOINTS.serviceRequests.reject(requestId);
+                
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ supervisor_notes: `Outage report ${action}d by supervisor` })
+            });
+
+            if (response.ok) {
+                alert(`Outage report successfully ${action}d!`);
+                // Update local status
+                setRequests(prev => prev.map(r => r.dbId === requestId ? { ...r, status: action === 'approve' ? 'approved' : 'rejected' } : r));
+                if (selectedRequest && selectedRequest.dbId === requestId) {
+                    setSelectedRequest(prev => ({ ...prev, status: action === 'approve' ? 'approved' : 'rejected' }));
+                }
+            } else {
+                const data = await response.json();
+                alert(`Failed to ${action} outage: ${data.error || 'Unknown error'}`);
+            }
+        } catch (error) {
+            console.error(`Error trying to ${action} outage:`, error);
+            alert(`Error: Could not ${action} outage report.`);
+        }
+    };
 
     const handleAssign = (requestId, techId, timeSlot) => {
         setAssignedTech({ ...assignedTech, [requestId]: { techId, timeSlot } });
@@ -168,14 +201,17 @@ const ManageRequest = () => {
             try {
                 const user = JSON.parse(localStorage.getItem('user') || '{}');
                 const currentUserId = user && (user.userID || user.id || user.ID);
-                const tech = availableTechs.find(t => String(t.profileID) === String(techId) || String(t.profileID) === String(techId));
+                const tech = availableTechs.find(t =>
+                    String(t.profileID) === String(techId) ||
+                    String(t.userID) === String(techId)
+                );
                 const assignedToUserId = tech ? tech.userID : null;
                 if (!assignedToUserId) return alert('Selected technician missing user mapping');
 
-                const res = await fetch(`${API_ENDPOINTS.serviceRequests.base}/${selectedRequest.dbId}/status`, {
+                const res = await fetch(`${API_ENDPOINTS.serviceRequests.base}/${selectedRequest.dbId}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: 'assigned', assignedTo: assignedToUserId, supervisorUserId: currentUserId })
+                    body: JSON.stringify({ status: 'assigned', assigned_to: assignedToUserId, supervisorUserId: currentUserId })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || data.details || 'Assignment failed');
@@ -385,35 +421,63 @@ const ManageRequest = () => {
                                             </div>
                                         </div>
 
-                                        <button
-                                            onClick={() => navigate('/supervisor/validate', { state: { requestId: selectedRequest.dbId } })}
-                                            className={`w-full mt-4 py-2 ${darkMode ? 'bg-[#141b2d] border-cyan-400 text-cyan-400 hover:bg-[#0f1419]' : 'bg-white border-blue-600 text-blue-600 hover:bg-blue-50'} border rounded-lg transition-colors font-semibold flex items-center justify-center text-sm shadow-sm`}
-                                        >
-                                            <FileText size={16} className="mr-2" /> Check Document
-                                        </button>
+                                        {(selectedRequest.type || '').toLowerCase().includes('outage') ? (
+                                            <div className="flex gap-2 mt-4">
+                                                <button
+                                                    onClick={() => handleOutageAction('approve', selectedRequest.dbId)}
+                                                    className={`flex-1 py-2 ${darkMode ? 'bg-green-600 hover:bg-green-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded-lg transition-colors font-semibold flex items-center justify-center text-sm shadow-sm`}
+                                                >
+                                                    <CheckCircle size={16} className="mr-2" /> Approve
+                                                </button>
+                                                <button
+                                                    onClick={() => handleOutageAction('decline', selectedRequest.dbId)}
+                                                    className={`flex-1 py-2 ${darkMode ? 'bg-red-600 hover:bg-red-700' : 'bg-red-600 hover:bg-red-700'} text-white rounded-lg transition-colors font-semibold flex items-center justify-center text-sm shadow-sm`}
+                                                >
+                                                    <XCircle size={16} className="mr-2" /> Decline
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                onClick={() => navigate('/supervisor/validate', { state: { requestId: selectedRequest.dbId } })}
+                                                className={`w-full mt-4 py-2 ${darkMode ? 'bg-[#141b2d] border-cyan-400 text-cyan-400 hover:bg-[#0f1419]' : 'bg-white border-blue-600 text-blue-600 hover:bg-blue-50'} border rounded-lg transition-colors font-semibold flex items-center justify-center text-sm shadow-sm`}
+                                            >
+                                                <FileText size={16} className="mr-2" /> Check Document
+                                            </button>
+                                        )}
                                     </div>
 
                                     {/* Technician Selection */}
                                     <div className="mb-6">
                                         <label className={`block mb-2 font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>Select Technician</label>
-                                        <div className="space-y-2 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
-                                            {technicians.filter(t => t.status === 'available').map(tech => (
-                                                <button
-                                                    key={tech.id}
-                                                    onClick={() => setAssignedTech({
-                                                        ...assignedTech, [selectedRequest.id]: {
-                                                            ...assignedTech[selectedRequest.id],
-                                                            techId: tech.id
-                                                        }
-                                                    })}
-                                                    className={`w-full text-left p-3 border rounded-lg ${assignedTech[selectedRequest.id]?.techId === tech.id ? (darkMode ? 'border-cyan-400 bg-cyan-400/10' : 'border-blue-500 bg-blue-50') : (darkMode ? 'border-gray-700 bg-[#141b2d] hover:border-gray-600' : 'border-gray-200 hover:border-gray-300')}`}
-                                                >
-                                                    <div className={`font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{tech.name} ({tech.id})</div>
-                                                    <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Skills: {tech.skills.join(', ')}</div>
-                                                    <div className={`text-sm ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>{tech.zone}</div>
-                                                </button>
-                                            ))}
-                                        </div>
+                                        {technicians.length === 0 ? (
+                                            <div className={`text-center py-4 rounded-lg border border-dashed ${darkMode ? 'border-gray-600 text-gray-500' : 'border-gray-300 text-gray-500'}`}>
+                                                No technicians found. Ask an admin to register technicians.
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+                                                {technicians.map(tech => (
+                                                    <button
+                                                        key={tech.id}
+                                                        onClick={() => setAssignedTech({
+                                                            ...assignedTech, [selectedRequest.id]: {
+                                                                ...assignedTech[selectedRequest.id],
+                                                                techId: tech.id
+                                                            }
+                                                        })}
+                                                        className={`w-full text-left p-3 border rounded-lg ${assignedTech[selectedRequest.id]?.techId === tech.id ? (darkMode ? 'border-cyan-400 bg-cyan-400/10' : 'border-blue-500 bg-blue-50') : (darkMode ? 'border-gray-700 bg-[#141b2d] hover:border-gray-600' : 'border-gray-200 hover:border-gray-300')}`}
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <div className={`font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{tech.name}</div>
+                                                            <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${tech.status === 'available' ? (darkMode ? 'bg-green-500/20 text-green-400' : 'bg-green-100 text-green-700') : (darkMode ? 'bg-yellow-500/20 text-yellow-400' : 'bg-yellow-100 text-yellow-700')}`}>
+                                                                {tech.status === 'available' ? 'Available' : 'Busy'}
+                                                            </span>
+                                                        </div>
+                                                        {tech.skills.length > 0 && <div className={`text-sm mt-1 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Specialization: {tech.skills.join(', ')}</div>}
+                                                        <div className={`text-sm ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Zone: {tech.zone}</div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Time Slot Selection */}

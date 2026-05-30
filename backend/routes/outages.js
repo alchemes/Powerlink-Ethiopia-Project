@@ -9,14 +9,12 @@ router.get('/', async (req, res) => {
     const result = await pool.query(`
       SELECT 
         id, 
-        title, 
+        location AS address, 
         description, 
         outage_type, 
         urgency, 
         status,
-        latitude,
-        longitude,
-        address,
+        coordinates,
         estimated_affected,
         created_at,
         updated_at
@@ -27,7 +25,22 @@ router.get('/', async (req, res) => {
 
     res.json({
       success: true,
-      outages: result.rows
+      outages: result.rows.map(r => {
+          let lat = null, lng = null;
+          try {
+              if (r.coordinates) {
+                  const coords = JSON.parse(r.coordinates);
+                  lat = coords.lat || null;
+                  lng = coords.lng || null;
+              }
+          } catch(e) {}
+          return {
+              ...r,
+              title: r.description ? r.description.substring(0, 50) + '...' : 'Outage',
+              latitude: lat,
+              longitude: lng
+          };
+      })
     });
   } catch (error) {
     console.error('Error fetching outages:', error);
@@ -45,14 +58,12 @@ router.get('/user/:userId', async (req, res) => {
     const result = await pool.query(`
       SELECT 
         id, 
-        title, 
+        location AS address, 
         description, 
         outage_type, 
         urgency, 
         status,
-        latitude,
-        longitude,
-        address,
+        coordinates,
         estimated_affected,
         created_at,
         updated_at
@@ -63,7 +74,22 @@ router.get('/user/:userId', async (req, res) => {
 
     res.json({
       success: true,
-      outages: result.rows
+      outages: result.rows.map(r => {
+          let lat = null, lng = null;
+          try {
+              if (r.coordinates) {
+                  const coords = JSON.parse(r.coordinates);
+                  lat = coords.lat || null;
+                  lng = coords.lng || null;
+              }
+          } catch(e) {}
+          return {
+              ...r,
+              title: r.description ? r.description.substring(0, 50) + '...' : 'Outage',
+              latitude: lat,
+              longitude: lng
+          };
+      })
     });
   } catch (error) {
     console.error('Error fetching user outages:', error);
