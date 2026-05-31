@@ -286,7 +286,7 @@ const CustomerDashboard = () => {
     return (
         <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'}`}>
                 {/* Header */}
-                <div className="mb-8 flex items-start justify-between">
+                <div className="mb-8">
                     <div>
                         <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>
                             Welcome Back, {(() => { try { const u = JSON.parse(localStorage.getItem('user') || '{}'); return u.firstName || u.first_name || u.username || 'Customer'; } catch(e){ return 'Customer'; } })()}!
@@ -294,9 +294,6 @@ const CustomerDashboard = () => {
                         <p className={darkMode ? 'text-gray-400' : 'text-gray-600'}>
                             Here's your power service overview
                         </p>
-                    </div>
-                    <div className="mt-2">
-                        <Link to="/tariff-change" className="inline-flex items-center px-4 py-2 bg-yellow-500 text-white rounded hover:opacity-90">Upgrade Tariff</Link>
                     </div>
                 </div>
 

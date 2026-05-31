@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict WnfL64YWakaCYVaUpAc4NR330LScLIGRILNCDz9dOezeWYRpEHfpAKuofJPWoFp
+\restrict 2YemfUzRgenn4FEiMclEjfcTUiGxctf0iLZYif6Kh35Q8QUwARhtcpuZCdgr8GA
 
 -- Dumped from database version 17.10 (Debian 17.10-0+deb13u1)
 -- Dumped by pg_dump version 17.10 (Debian 17.10-0+deb13u1)
@@ -278,6 +278,43 @@ ALTER SEQUENCE public.announcement1_id_seq OWNER TO yilkal;
 --
 
 ALTER SEQUENCE public.announcement1_id_seq OWNED BY public.announcement1.id;
+
+
+--
+-- Name: business_profiles; Type: TABLE; Schema: public; Owner: yilkal
+--
+
+CREATE TABLE public.business_profiles (
+    "profileID" integer NOT NULL,
+    "userID" integer,
+    "organizationName" character varying(255),
+    "organizationType" character varying(100),
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+);
+
+
+ALTER TABLE public.business_profiles OWNER TO yilkal;
+
+--
+-- Name: business_profiles_profileID_seq; Type: SEQUENCE; Schema: public; Owner: yilkal
+--
+
+CREATE SEQUENCE public."business_profiles_profileID_seq"
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public."business_profiles_profileID_seq" OWNER TO yilkal;
+
+--
+-- Name: business_profiles_profileID_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: yilkal
+--
+
+ALTER SEQUENCE public."business_profiles_profileID_seq" OWNED BY public.business_profiles."profileID";
 
 
 --
@@ -802,6 +839,13 @@ ALTER TABLE ONLY public.announcement1 ALTER COLUMN id SET DEFAULT nextval('publi
 
 
 --
+-- Name: business_profiles profileID; Type: DEFAULT; Schema: public; Owner: yilkal
+--
+
+ALTER TABLE ONLY public.business_profiles ALTER COLUMN "profileID" SET DEFAULT nextval('public."business_profiles_profileID_seq"'::regclass);
+
+
+--
 -- Name: customer_profiles profileID; Type: DEFAULT; Schema: public; Owner: yilkal
 --
 
@@ -883,6 +927,7 @@ COPY public."ChatMessage" (id, conversation_id, sender_id, sender_role, recipien
 5	6	6	supervisor	\N	\N	\N	yes	text	\N	\N	f	2026-05-30 06:25:17.335759-04	2026-05-30 06:25:22.732127-04
 6	6	6	supervisor	\N	\N	\N	yes	text	\N	\N	f	2026-05-30 06:25:17.345806-04	2026-05-30 06:25:22.732127-04
 7	6	6	supervisor	\N	\N	\N	yes	text	\N	\N	f	2026-05-30 06:25:17.417611-04	2026-05-30 06:25:22.732127-04
+8	6	9	technician	6	\N	\N	y	text	\N	\N	f	2026-05-31 01:03:57.218125-04	\N
 \.
 
 
@@ -899,6 +944,7 @@ COPY public."ServiceRequest" ("ticketID", "requestType", location_text, status, 
 6	NewConnection	Addis Ababa	Pending	2026-05-30 12:07:46.250543	Normal	\N	8	{"fullName":"yilu yilu","phone":"0987878787","city":"Addis Ababa","subCity":"Arada","woreda":"6","houseNumber":"","tariffPlan":"residential-low","documents":[{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157263829-402098253.png","path":"/uploads/SR-new-service-1780157263701/documents-1780157263829-402098253.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:07:44.171Z","index":0},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157263846-527368085.png","path":"/uploads/SR-new-service-1780157263701/documents-1780157263846-527368085.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:07:44.171Z","index":1},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157264048-855605391.png","path":"/uploads/SR-new-service-1780157263701/documents-1780157264048-855605391.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:07:44.171Z","index":2}]}
 7	NewConnection	Addis Ababa	Pending	2026-05-30 12:19:43.564665	Normal	\N	8	{"fullName":"yilu yilu","phone":"0987878787","city":"Addis Ababa","subCity":"Arada","woreda":"6","houseNumber":"","tariffPlan":"residential-low","documents":[{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157981843-821976139.png","path":"/uploads/SR-new-service-1780157981833/documents-1780157981843-821976139.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:19:41.851Z","index":0},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157981845-432931294.png","path":"/uploads/SR-new-service-1780157981833/documents-1780157981845-432931294.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:19:41.851Z","index":1},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780157981848-645355356.png","path":"/uploads/SR-new-service-1780157981833/documents-1780157981848-645355356.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:19:41.851Z","index":2}]}
 8	NewConnection	Addis Ababa	Pending	2026-05-30 12:46:19.099957	Normal	\N	8	{"fullName":"yilu yilu","phone":"0987878787","city":"Addis Ababa","subCity":"Arada","woreda":"6","houseNumber":"","tariffPlan":"residential-low","documents":[{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780159576747-629203728.png","path":"/uploads/SR-new-service-1780159574921/documents-1780159576747-629203728.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:46:16.912Z","index":0},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780159576809-145416250.png","path":"/uploads/SR-new-service-1780159574921/documents-1780159576809-145416250.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:46:16.912Z","index":1},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780159576902-205540382.png","path":"/uploads/SR-new-service-1780159574921/documents-1780159576902-205540382.png","size":97940,"type":"image/png","uploadedAt":"2026-05-30T16:46:16.912Z","index":2}]}
+9	NewConnection	Addis Ababa	Pending	2026-05-31 00:57:29.766294	Normal	\N	11	{"fullName":"epha ef","phone":"098900000","city":"Addis Ababa","subCity":"Arada","woreda":"2","houseNumber":"","tariffPlan":"residential-low","documents":[{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780203447899-179715834.png","path":"/uploads/SR-new-service-1780203446535/documents-1780203447899-179715834.png","size":97940,"type":"image/png","uploadedAt":"2026-05-31T04:57:27.965Z","index":0},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780203447903-308119832.png","path":"/uploads/SR-new-service-1780203446535/documents-1780203447903-308119832.png","size":97940,"type":"image/png","uploadedAt":"2026-05-31T04:57:27.965Z","index":1},{"name":"Screenshot From 2026-04-20 14-15-04.png","originalName":"Screenshot From 2026-04-20 14-15-04.png","storedName":"documents-1780203447958-973780346.png","path":"/uploads/SR-new-service-1780203446535/documents-1780203447958-973780346.png","size":97940,"type":"image/png","uploadedAt":"2026-05-31T04:57:27.965Z","index":2}]}
 \.
 
 
@@ -924,6 +970,15 @@ COPY public.announcement1 (id, title, content, type, date, created_at, updated_a
 
 
 --
+-- Data for Name: business_profiles; Type: TABLE DATA; Schema: public; Owner: yilkal
+--
+
+COPY public.business_profiles ("profileID", "userID", "organizationName", "organizationType", created_at) FROM stdin;
+1	16	rr	ngo	2026-05-31 03:53:12.152433
+\.
+
+
+--
 -- Data for Name: customer_profiles; Type: TABLE DATA; Schema: public; Owner: yilkal
 --
 
@@ -931,6 +986,9 @@ COPY public.customer_profiles ("profileID", "userID", firstname, lastname, "pbNu
 1	6	yilkal	bewuketu	\N	Addis Ababa	6	Arada	t5	454	2026-05-29 12:00:25.875616
 2	8	yilu	yilu	\N	Addis Ababa	6	Arada	33	33	2026-05-29 13:42:58.668085
 3	9	bura	bura	\N	Addis Ababa	6	Arada	22	22	2026-05-30 07:45:34.702923
+4	11	epha	ef	\N	Addis Ababa	2	Arada	2332	33	2026-05-31 00:53:37.779395
+5	15	neba	a	\N	Addis Ababa	1	Addis Ketema	ttr	cv	2026-05-31 03:49:54.157504
+6	16	tle	ee	\N	Addis Ababa	3	Bole	34	34	2026-05-31 03:53:12.152433
 \.
 
 
@@ -947,6 +1005,7 @@ COPY public.new_connection_requests (id, service_request_id, ticket_id, user_id,
 6	6	6	8	yilu yilu	0987878787	Addis Ababa	Arada	6		residential-low	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157263701/documents-1780157263829-402098253.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780157263829-402098253.png", "uploadedAt": "2026-05-30T16:07:44.171Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157263701/documents-1780157263846-527368085.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780157263846-527368085.png", "uploadedAt": "2026-05-30T16:07:44.171Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157263701/documents-1780157264048-855605391.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780157264048-855605391.png", "uploadedAt": "2026-05-30T16:07:44.171Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	pending	2026-05-30 12:07:46.250543-04	2026-05-30 12:07:46.250543-04
 7	7	7	8	yilu yilu	0987878787	Addis Ababa	Arada	6		residential-low	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981843-821976139.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780157981843-821976139.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981845-432931294.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780157981845-432931294.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981848-645355356.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780157981848-645355356.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	pending	2026-05-30 12:19:43.564665-04	2026-05-30 12:19:43.564665-04
 8	8	8	8	yilu yilu	0987878787	Addis Ababa	Arada	6		residential-low	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576747-629203728.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780159576747-629203728.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576809-145416250.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780159576809-145416250.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576902-205540382.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780159576902-205540382.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	pending	2026-05-30 12:46:19.099957-04	2026-05-30 12:46:19.099957-04
+9	9	9	11	epha ef	098900000	Addis Ababa	Arada	2		residential-low	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447899-179715834.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780203447899-179715834.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447903-308119832.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780203447903-308119832.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447958-973780346.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780203447958-973780346.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	pending	2026-05-31 00:57:29.766294-04	2026-05-31 00:57:29.766294-04
 \.
 
 
@@ -1123,6 +1182,36 @@ COPY public.notifications (id, user_id, type, title, message, is_read, created_a
 173	8	success	Request Approved	Your request SR-new-service-1780159574921 has been approved. Payment required.	f	2026-05-30 12:48:17.478856
 174	9	info	New Task Assigned	You have been assigned to task SR-new-service-1780159574921.	f	2026-05-30 12:48:53.43035
 175	8	info	Technician Assigned	A technician has been assigned to your request SR-new-service-1780159574921.	f	2026-05-30 12:48:53.480072
+176	3	info	New Request	New service request OUT-2026-19498 submitted.	f	2026-05-31 00:56:25.627583
+177	6	info	New Request	New service request OUT-2026-19498 submitted.	f	2026-05-31 00:56:25.698545
+178	11	success	Request Submitted	Your request OUT-2026-19498 has been submitted successfully.	f	2026-05-31 00:56:25.708753
+179	3	info	New Request	New service request SR-new-service-1780203446535 submitted.	f	2026-05-31 00:57:28.185247
+180	6	info	New Request	New service request SR-new-service-1780203446535 submitted.	f	2026-05-31 00:57:28.260298
+181	11	success	Request Submitted	Your request SR-new-service-1780203446535 has been submitted successfully.	f	2026-05-31 00:57:28.320231
+182	11	success	Request Approved	Your request OUT-2026-19498 has been approved. Payment required.	f	2026-05-31 00:59:15.164925
+183	9	info	New Task Assigned	You have been assigned to task OUT-2026-19498.	f	2026-05-31 01:00:13.220872
+184	11	info	Technician Assigned	A technician has been assigned to your request OUT-2026-19498.	f	2026-05-31 01:00:13.304233
+185	11	success	Request Approved	Your request SR-new-service-1780203446535 has been approved. Payment required.	f	2026-05-31 01:00:57.442592
+186	9	info	New Task Assigned	You have been assigned to task SR-new-service-1780203446535.	f	2026-05-31 01:01:39.360974
+187	11	info	Technician Assigned	A technician has been assigned to your request SR-new-service-1780203446535.	f	2026-05-31 01:01:39.42623
+188	11	success	Request Completed	Your request OUT-2026-19498 has been completed.	f	2026-05-31 01:04:31.152116
+189	11	success	Request Completed	Your request OUT-2026-19498 has been completed.	f	2026-05-31 01:04:33.767362
+190	3	info	New Request	New service request SRV-2024-04325 submitted.	f	2026-05-31 02:57:10.713914
+191	6	info	New Request	New service request SRV-2024-04325 submitted.	f	2026-05-31 02:57:10.754884
+192	12	info	New Request	New service request SRV-2024-04325 submitted.	f	2026-05-31 02:57:10.812148
+193	8	success	Request Submitted	Your request SRV-2024-04325 has been submitted successfully.	f	2026-05-31 02:57:10.82481
+194	8	success	Request Submitted	Your request SRV-2024-04810 has been submitted successfully.	f	2026-05-31 03:23:58.389467
+195	3	info	New Request	New service request SRV-2024-04810 submitted.	f	2026-05-31 03:23:58.391411
+196	6	info	New Request	New service request SRV-2024-04810 submitted.	f	2026-05-31 03:23:58.491197
+197	12	info	New Request	New service request SRV-2024-04810 submitted.	f	2026-05-31 03:23:58.490936
+198	11	success	Request Completed	Your request SR-new-service-1780203446535 has been completed.	f	2026-05-31 03:25:08.318753
+199	3	info	New Request	New service request OUT-2026-38949 submitted.	f	2026-05-31 04:00:08.958073
+200	6	info	New Request	New service request OUT-2026-38949 submitted.	f	2026-05-31 04:00:08.988929
+201	16	success	Request Submitted	Your request OUT-2026-38949 has been submitted successfully.	f	2026-05-31 04:00:08.99087
+202	12	info	New Request	New service request OUT-2026-38949 submitted.	f	2026-05-31 04:00:08.999777
+203	16	success	Request Approved	Your request OUT-2026-38949 has been approved. Payment required.	f	2026-05-31 04:01:15.413673
+204	9	info	New Task Assigned	You have been assigned to task OUT-2026-38949.	f	2026-05-31 04:03:09.361934
+205	16	info	Technician Assigned	A technician has been assigned to your request OUT-2026-38949.	f	2026-05-31 04:03:09.3748
 \.
 
 
@@ -1161,6 +1250,10 @@ COPY public.payments (id, service_request_id, bp_number, service_type, amount, c
 20	18	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-18-1780152816698	\N	\N	2026-05-30 10:53:36.698905	2026-05-30 10:53:36.698905
 21	23	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-23-1780158677157	\N	\N	2026-05-30 12:31:17.157467	2026-05-30 12:31:17.157467
 22	24	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-24-1780159697469	\N	\N	2026-05-30 12:48:17.46956	2026-05-30 12:48:17.46956
+23	25	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-25-1780203554741	\N	\N	2026-05-31 00:59:14.780136	2026-05-31 00:59:14.780136
+24	26	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-26-1780203657410	\N	\N	2026-05-31 01:00:57.412032	2026-05-31 01:00:57.412032
+25	23	\N	\N	45.00	ETB	Chapa	\N	45.00	\N	pending	SR-23-1780204148203	\N	\N	2026-05-31 01:09:09.134866	2026-05-31 01:09:09.134866
+26	29	\N	\N	0.00	ETB	Chapa	\N	0.00	\N	pending	SR-29-1780214475134	\N	\N	2026-05-31 04:01:15.135226	2026-05-31 04:01:15.135226
 \.
 
 
@@ -1199,6 +1292,11 @@ COPY public.service_requests (id, ticket_id, service_type, full_name, phone, cit
 20	SRV-2024-03354	relocation	yilu yilu	Unknown	\N	\N	\N	\N	\N	Addis Ababa, kk	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SRV-2024-03354/documents-1780156578911-450234366.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780156578911-450234366.png", "uploadedAt": "2026-05-30T15:56:18.913Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	assigned	medium	7	\N	8	\N	f	\N	unpaid	\N	2026-05-30 11:56:18.974068	2026-05-30 12:17:32.062235
 23	SR-new-service-1780157981833	new-service	yilu yilu	0987878787	Addis Ababa	6	Arada	\N	\N	Addis Ababa, Arada, 6	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981843-821976139.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780157981843-821976139.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981845-432931294.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780157981845-432931294.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780157981833/documents-1780157981848-645355356.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780157981848-645355356.png", "uploadedAt": "2026-05-30T16:19:41.851Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	approved	medium	7	Document approved by supervisor	8	\N	t	\N	pending	\N	2026-05-30 12:19:41.887678	2026-05-30 12:31:17.043028
 24	SR-new-service-1780159574921	new-service	yilu yilu	0987878787	Addis Ababa	6	Arada	\N	\N	Addis Ababa, Arada, 6	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576747-629203728.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780159576747-629203728.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576809-145416250.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780159576809-145416250.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780159574921/documents-1780159576902-205540382.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780159576902-205540382.png", "uploadedAt": "2026-05-30T16:46:16.912Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	in_progress	medium	9	Technician Update: Waiting for Parts	8	\N	t	\N	pending	\N	2026-05-30 12:46:17.110696	2026-05-30 12:50:49.427924
+25	OUT-2026-19498	outage	epha ef	Unknown	Addis Ababa	\N	\N	\N	\N	Dej. Hailesilassie Av. / Tunisia Av., Giorgis area 3, Giorgis, Addis Ababa, Arada, Addis Ababa, 3578, Ethiopia	[]	completed	medium	9	Technician Update: Completed Successfully	11	\N	t	\N	pending	\N	2026-05-31 00:56:25.37573	2026-05-31 01:04:31.963761
+27	SRV-2024-04325	tariff-change	yilu yilu	0987878787	\N	\N	\N	\N	\N	Addis Ababa	[]	pending	medium	\N	\N	8	\N	f	\N	unpaid	\N	2026-05-31 02:57:09.884915	2026-05-31 02:57:09.884915
+28	SRV-2024-04810	tariff-change	yilu yilu	0987878787	\N	\N	\N	\N	\N	Addis Ababa	[]	pending	medium	\N	\N	8	\N	f	\N	unpaid	\N	2026-05-31 03:23:58.165944	2026-05-31 03:23:58.165944
+26	SR-new-service-1780203446535	new-service	epha ef	098900000	Addis Ababa	2	Arada	\N	\N	Addis Ababa, Arada, 2	[{"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447899-179715834.png", "size": 97940, "type": "image/png", "index": 0, "storedName": "documents-1780203447899-179715834.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447903-308119832.png", "size": 97940, "type": "image/png", "index": 1, "storedName": "documents-1780203447903-308119832.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}, {"name": "Screenshot From 2026-04-20 14-15-04.png", "path": "/uploads/SR-new-service-1780203446535/documents-1780203447958-973780346.png", "size": 97940, "type": "image/png", "index": 2, "storedName": "documents-1780203447958-973780346.png", "uploadedAt": "2026-05-31T04:57:27.965Z", "originalName": "Screenshot From 2026-04-20 14-15-04.png"}]	completed	medium	9	Technician Update: Completed Successfully	11	\N	t	\N	pending	\N	2026-05-31 00:57:28.04638	2026-05-31 03:25:06.060512
+29	OUT-2026-38949	outage	tle ee	Unknown	Addis Ababa	\N	\N	\N	\N	Adwa Victory Memorial, Dejazemach Belay Zeleke Street, Doro Manekiya, Giorgis, Addis Ababa, Arada, Addis Ababa, 3578, Ethiopia	[]	assigned	high	9	Outage report approved by supervisor	16	\N	t	\N	pending	\N	2026-05-31 04:00:08.846834	2026-05-31 04:03:08.223157
 \.
 
 
@@ -1208,6 +1306,7 @@ COPY public.service_requests (id, ticket_id, service_type, full_name, phone, cit
 
 COPY public.supervisor_profiles ("profileID", "userID", "firstName", "lastName", "employeeID", "phoneNumber", "workZones", schedule, region, district, "teamSize", "canAssignTasks", "canValidateDocuments", created_at) FROM stdin;
 1	7	abebee	abebee	SUP-900	0999999	{Arada}	{"end": "17:00", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "start": "08:00"}	\N	\N	0	f	f	2026-05-29 12:05:52.64654
+2	12	tema	tema	SUP-177	09090909	{"Addis Ketema","Akaky Kaliti",Arada}	{"end": "17:00", "days": ["Tue", "Wed", "Thu", "Fri"], "start": "08:00"}	\N	\N	0	f	f	2026-05-31 01:36:31.697962
 \.
 
 
@@ -1236,6 +1335,10 @@ COPY public.users (id, "userID", email, username, password, password_hash, first
 6	6	yilkal@gmail.com	yilkal	$2a$10$rOCdtNe0Oo/Gle.bk9VaRus.eYRmpOVAL3ebVDBhrvDsseNjrjuqm	\N	\N	\N	supervisor	+251986813580	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-29 12:00:25.875616	2026-05-29 12:00:25.875616	2026-05-29 12:00:25.875616
 9	9	bura@gmail.com	bura	$2a$10$emAKRFgz.FWtS1i.731RpOXg7FLBf0OVZsGUJ6oDxMwmMWdfwDEiu	\N	\N	\N	technician	0909090909	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-30 07:45:34.702923	2026-05-30 07:45:34.702923	2026-05-30 07:45:34.702923
 10	10	abebeee@gmail.com	abebeee	$2a$10$h8wXJR6e7/Dzb2GgazZHce0szXV8xvtIUfzlAc59taFUua8o1c4ym	\N	\N	\N	technician	09090909	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-30 08:02:51.0616	2026-05-30 08:02:51.0616	2026-05-30 08:02:51.0616
+11	11	epha@gmail.com	epha	$2a$10$zhI7CHGLrOVQsIc0Jwu0DOGpcEzyLSCofZ3Z5ylzigYRdiRsjjSvK	\N	\N	\N	customer	098900000	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-31 00:53:37.779395	2026-05-31 00:53:37.779395	2026-05-31 00:53:37.779395
+12	12	tema@gmail.com	tema	$2a$10$yxJ2wzTzu6bSzpqpritDr.CJYRP/RtUgG2chN1lNvn1bQGuD4hfsm	\N	\N	\N	supervisor	09090909	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-31 01:36:31.697962	2026-05-31 01:36:31.697962	2026-05-31 01:36:31.697962
+15	15	neba@gmail.com	neba	$2a$10$XSHnPlFUvPuY8fwJBvfggO/8cugWtdj6y15/rmruaTey4Nl6ZqI5a	\N	\N	\N	customer	09090	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-31 03:49:54.157504	2026-05-31 03:49:54.157504	2026-05-31 03:49:54.157504
+16	16	tle@gmail.com	tle	$2a$10$yDJIWH4QK8d3IdGxiHUKl.oUzfn2U307YnzWRFK5iI84lojFgOz8G	\N	\N	\N	business	433434	\N	\N	\N	\N	\N	\N	\N	\N	\N	\N	English	english	individual	\N	\N	t	t	f	\N	2026-05-31 03:53:12.152433	2026-05-31 03:53:12.152433	2026-05-31 03:53:12.152433
 \.
 
 
@@ -1243,14 +1346,14 @@ COPY public.users (id, "userID", email, username, password, password_hash, first
 -- Name: ChatMessage_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public."ChatMessage_id_seq"', 7, true);
+SELECT pg_catalog.setval('public."ChatMessage_id_seq"', 8, true);
 
 
 --
 -- Name: ServiceRequest_ticketID_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public."ServiceRequest_ticketID_seq"', 8, true);
+SELECT pg_catalog.setval('public."ServiceRequest_ticketID_seq"', 9, true);
 
 
 --
@@ -1268,24 +1371,31 @@ SELECT pg_catalog.setval('public.announcement1_id_seq', 13, true);
 
 
 --
+-- Name: business_profiles_profileID_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
+--
+
+SELECT pg_catalog.setval('public."business_profiles_profileID_seq"', 1, true);
+
+
+--
 -- Name: customer_profiles_profileID_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public."customer_profiles_profileID_seq"', 3, true);
+SELECT pg_catalog.setval('public."customer_profiles_profileID_seq"', 6, true);
 
 
 --
 -- Name: new_connection_requests_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.new_connection_requests_id_seq', 8, true);
+SELECT pg_catalog.setval('public.new_connection_requests_id_seq', 9, true);
 
 
 --
 -- Name: notifications_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.notifications_id_seq', 175, true);
+SELECT pg_catalog.setval('public.notifications_id_seq', 205, true);
 
 
 --
@@ -1299,7 +1409,7 @@ SELECT pg_catalog.setval('public.outages_id_seq', 1, false);
 -- Name: payments_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.payments_id_seq', 22, true);
+SELECT pg_catalog.setval('public.payments_id_seq', 26, true);
 
 
 --
@@ -1313,14 +1423,14 @@ SELECT pg_catalog.setval('public.relocation_requests_id_seq', 1, false);
 -- Name: service_requests_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.service_requests_id_seq', 24, true);
+SELECT pg_catalog.setval('public.service_requests_id_seq', 29, true);
 
 
 --
 -- Name: supervisor_profiles_profileID_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public."supervisor_profiles_profileID_seq"', 1, true);
+SELECT pg_catalog.setval('public."supervisor_profiles_profileID_seq"', 2, true);
 
 
 --
@@ -1334,14 +1444,14 @@ SELECT pg_catalog.setval('public."technician_profiles_profileID_seq"', 2, true);
 -- Name: users_id_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.users_id_seq', 10, true);
+SELECT pg_catalog.setval('public.users_id_seq', 16, true);
 
 
 --
 -- Name: users_userid_seq; Type: SEQUENCE SET; Schema: public; Owner: yilkal
 --
 
-SELECT pg_catalog.setval('public.users_userid_seq', 10, true);
+SELECT pg_catalog.setval('public.users_userid_seq', 16, true);
 
 
 --
@@ -1382,6 +1492,14 @@ ALTER TABLE ONLY public.admin_profiles
 
 ALTER TABLE ONLY public.announcement1
     ADD CONSTRAINT announcement1_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: business_profiles business_profiles_pkey; Type: CONSTRAINT; Schema: public; Owner: yilkal
+--
+
+ALTER TABLE ONLY public.business_profiles
+    ADD CONSTRAINT business_profiles_pkey PRIMARY KEY ("profileID");
 
 
 --
@@ -1525,6 +1643,13 @@ CREATE INDEX idx_announcement1_type ON public.announcement1 USING btree (type);
 
 
 --
+-- Name: idx_business_profiles_userid; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_business_profiles_userid ON public.business_profiles USING btree ("userID");
+
+
+--
 -- Name: idx_chatmessage_conversation_id; Type: INDEX; Schema: public; Owner: yilkal
 --
 
@@ -1581,6 +1706,20 @@ CREATE INDEX idx_ncr_user_id ON public.new_connection_requests USING btree (user
 
 
 --
+-- Name: idx_notif_created_at; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_notif_created_at ON public.notifications USING btree (created_at DESC);
+
+
+--
+-- Name: idx_notif_user_id; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_notif_user_id ON public.notifications USING btree (user_id);
+
+
+--
 -- Name: idx_notifications_user_id; Type: INDEX; Schema: public; Owner: yilkal
 --
 
@@ -1623,6 +1762,13 @@ CREATE INDEX idx_payments_service_request_id ON public.payments USING btree (ser
 
 
 --
+-- Name: idx_payments_sr_id; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_payments_sr_id ON public.payments USING btree (service_request_id);
+
+
+--
 -- Name: idx_payments_status; Type: INDEX; Schema: public; Owner: yilkal
 --
 
@@ -1634,6 +1780,13 @@ CREATE INDEX idx_payments_status ON public.payments USING btree (status);
 --
 
 CREATE INDEX idx_relocation_service_request_id ON public.relocation_requests USING btree (service_request_id);
+
+
+--
+-- Name: idx_relocation_sr_id; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_relocation_sr_id ON public.relocation_requests USING btree (service_request_id);
 
 
 --
@@ -1718,6 +1871,55 @@ CREATE INDEX idx_service_requests_status ON public.service_requests USING btree 
 --
 
 CREATE INDEX idx_service_requests_ticket_id ON public.service_requests USING btree (ticket_id);
+
+
+--
+-- Name: idx_sr_assigned_to; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_assigned_to ON public.service_requests USING btree (assigned_to);
+
+
+--
+-- Name: idx_sr_created_at; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_created_at ON public.service_requests USING btree (created_at DESC);
+
+
+--
+-- Name: idx_sr_created_by; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_created_by ON public.service_requests USING btree (created_by);
+
+
+--
+-- Name: idx_sr_service_type; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_service_type ON public.service_requests USING btree (service_type);
+
+
+--
+-- Name: idx_sr_status; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_status ON public.service_requests USING btree (status);
+
+
+--
+-- Name: idx_sr_status_priority_created; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_status_priority_created ON public.service_requests USING btree (status, priority, created_at DESC);
+
+
+--
+-- Name: idx_sr_ticket_id; Type: INDEX; Schema: public; Owner: yilkal
+--
+
+CREATE INDEX idx_sr_ticket_id ON public.service_requests USING btree (ticket_id);
 
 
 --
@@ -1844,6 +2046,14 @@ ALTER TABLE ONLY public.announcement1
 
 
 --
+-- Name: business_profiles business_profiles_userID_fkey; Type: FK CONSTRAINT; Schema: public; Owner: yilkal
+--
+
+ALTER TABLE ONLY public.business_profiles
+    ADD CONSTRAINT "business_profiles_userID_fkey" FOREIGN KEY ("userID") REFERENCES public.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: customer_profiles customer_profiles_userID_fkey; Type: FK CONSTRAINT; Schema: public; Owner: yilkal
 --
 
@@ -1957,5 +2167,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict WnfL64YWakaCYVaUpAc4NR330LScLIGRILNCDz9dOezeWYRpEHfpAKuofJPWoFp
+\unrestrict 2YemfUzRgenn4FEiMclEjfcTUiGxctf0iLZYif6Kh35Q8QUwARhtcpuZCdgr8GA
 
