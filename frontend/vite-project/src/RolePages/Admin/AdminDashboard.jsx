@@ -61,7 +61,15 @@ const AdminDashboard = () => {
                 // Build stats
                 const totalUsers = usersList.length || 0;
                 const totalRequests = requestsList.length || 0;
-                const activeOutages = outagesList.length || 0;
+
+                // Count active outages: outage-type service requests not yet resolved/completed
+                // + standalone outages table entries not resolved
+                const outageServiceRequests = requestsList.filter(r => {
+                    const st = (r.service_type || '').toLowerCase();
+                    const status = (r.status || '').toLowerCase();
+                    return st === 'outage' && !status.includes('completed') && !status.includes('resolved');
+                });
+                const activeOutages = outageServiceRequests.length + (outagesList.length || 0);
 
                 setStats(prev => [
                     { ...prev[0], value: totalUsers.toLocaleString(), change: '', percentage: Math.min(100, Math.round((totalUsers / Math.max(1, totalUsers + 100)) * 100)) },
@@ -271,21 +279,52 @@ const AdminDashboard = () => {
                     </ResponsiveContainer>
                 </div>
 
-                {/* Geography Traffic */}
+                {/* Active Outages Panel */}
                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-md'} rounded-lg p-6 border`}>
                     <h2 className={`text-lg font-bold mb-6 ${darkMode ? 'text-white' : 'text-gray-900'}`}>Active Outages</h2>
                     <div className="space-y-3">
-                        {outages && outages.length > 0 ? outages.slice(0,5).map((o) => (
-                            <div key={o.id} className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
-                                <div>
-                                    <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>{o.title || o.address || `Outage ${o.id}`}</div>
-                                    <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>{o.created_at ? new Date(o.created_at).toLocaleString() : ''}</div>
+                        {(() => {
+                            // Merge: outage-type service requests + standalone outages table
+                            const srOutages = serviceRequests
+                                .filter(r => (r.service_type || '').toLowerCase() === 'outage')
+                                .map(r => ({
+                                    id: r.ticket_id || r.id,
+                                    title: r.full_address || r.full_name || `Ticket ${r.ticket_id || r.id}`,
+                                    created_at: r.created_at,
+                                    urgency: (() => {
+                                        try { const d = JSON.parse(r.description || '{}'); return d.urgency || r.urgency || 'medium'; } catch { return r.urgency || 'medium'; }
+                                    })(),
+                                    status: r.status
+                                }));
+                            const combined = [...srOutages, ...outages].slice(0, 5);
+                            return combined.length > 0 ? combined.map((o, idx) => (
+                                <div key={idx} className={`flex justify-between items-center p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded`}>
+                                    <div>
+                                        <div className={`text-sm font-medium ${darkMode ? 'text-white' : 'text-gray-900'}`}>
+                                            {o.title || o.address || `Outage ${o.id}`}
+                                        </div>
+                                        <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                                            {o.created_at ? new Date(o.created_at).toLocaleString() : ''}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col items-end gap-1">
+                                        <div className={`text-xs font-bold ${
+                                            (o.urgency || '').toLowerCase() === 'high' || (o.urgency || '').toLowerCase() === 'critical' ? 'text-red-500' :
+                                            (o.urgency || '').toLowerCase() === 'medium' ? 'text-yellow-500' : 'text-green-500'
+                                        }`}>{(o.urgency || '').toUpperCase()}</div>
+                                        <div className={`text-[10px] px-1.5 py-0.5 rounded ${
+                                            (o.status || '').toLowerCase().includes('completed') || (o.status || '').toLowerCase().includes('resolved') ? 'bg-green-500/20 text-green-400' :
+                                            (o.status || '').toLowerCase().includes('pending') ? 'bg-yellow-500/20 text-yellow-400' :
+                                            'bg-blue-500/20 text-blue-400'
+                                        }`}>{(o.status || 'pending').replace(/_/g,' ')}</div>
+                                    </div>
                                 </div>
-                                <div className={`text-xs font-bold ${o.urgency && o.urgency.toLowerCase() === 'critical' ? 'text-red-500' : o.urgency && o.urgency.toLowerCase() === 'medium' ? 'text-yellow-500' : o.urgency && o.urgency.toLowerCase() === 'high' ? 'text-orange-500' : 'text-green-500'}`}>{(o.urgency || o.status || '').toUpperCase()}</div>
-                            </div>
-                        )) : (
-                            <div className={`p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>No active outages</div>
-                        )}
+                            )) : (
+                                <div className={`p-3 ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} rounded text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                                    No active outages
+                                </div>
+                            );
+                        })()}
                     </div>
                 </div>
             </div>

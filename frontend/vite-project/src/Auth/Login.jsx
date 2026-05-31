@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { LogIn, Key, Mail, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { useLang, LangToggleButton } from '../context/LanguageContext';
 
 const Login = () => {
+    const { t } = useLang();
     const [loginData, setLoginData] = useState({
         email: '',
         password: ''
@@ -35,8 +37,8 @@ const Login = () => {
             // Client-side validation
             const newErrors = {};
 
-            if (!loginData.password) newErrors.password = 'Password required';
-            if (!loginData.email) newErrors.email = 'Email required';
+            if (!loginData.password) newErrors.password = t.passwordRequired;
+            if (!loginData.email) newErrors.email = t.emailRequired;
 
             if (Object.keys(newErrors).length > 0) {
                 setErrors(newErrors);
@@ -92,18 +94,22 @@ const Login = () => {
     };
 
     return (
-        <div className="h-screen flex items-center justify-center bg-gray-50 overflow-hidden p-4">
+        <div className="h-screen flex items-center justify-center bg-gray-50 overflow-hidden p-4 relative">
+            {/* Language Toggle - Top Left */}
+            <div className="absolute top-4 left-4 z-10">
+                <LangToggleButton />
+            </div>
             <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-md animate-fade-in-up">
 
                 <div className="text-center mb-6">
                     <LogIn className="mx-auto text-blue-600 mb-2" size={40} />
-                    <h1 className="text-2xl font-bold text-gray-800">PowerLink Login</h1>
-                    <p className="text-gray-600 text-sm">Access your account</p>
+                    <h1 className="text-2xl font-bold text-gray-800">{t.loginTitle}</h1>
+                    <p className="text-gray-600 text-sm">{t.accessAccount}</p>
                 </div>
 
                 {/* Test Credentials - Clickable */}
                 <div className="bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-200 p-4 rounded-lg mb-4">
-                    <p className="text-gray-800 text-sm font-bold mb-3 text-center">Quick Login - Test Accounts</p>
+                    <p className="text-gray-800 text-sm font-bold mb-3 text-center">{t.quickLogin}</p>
                     <div className="grid grid-cols-2 gap-2">
                         {testAccounts.map((account) => (
                             <button
@@ -117,18 +123,18 @@ const Login = () => {
                             </button>
                         ))}
                     </div>
-                    <p className="text-gray-600 text-[10px] text-center mt-2">Click any role to auto-fill credentials</p>
+                    <p className="text-gray-600 text-[10px] text-center mt-2">{t.clickAutoFill}</p>
                 </div>
 
                 <form onSubmit={handleLogin} className="space-y-3">
                     {/* Email Input */}
                     <div>
                         <label className="block text-gray-700 text-sm font-medium mb-1 flex items-center">
-                            <Mail size={14} className="mr-2" /> Email
+                            <Mail size={14} className="mr-2" /> {t.email}
                         </label>
                         <input
                             type="email"
-                            placeholder="Enter your email"
+                            placeholder={t.enterEmail}
                             value={loginData.email}
                             onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                             className="w-full p-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -139,12 +145,12 @@ const Login = () => {
                     {/* Password Input */}
                     <div>
                         <label className="block text-gray-700 text-sm font-medium mb-1 flex items-center">
-                            <Key size={14} className="mr-2" /> Password
+                            <Key size={14} className="mr-2" /> {t.password}
                         </label>
                         <div className="relative">
                             <input
                                 type={showPassword ? 'text' : 'password'}
-                                placeholder="Enter your password"
+                                placeholder={t.enterPassword}
                                 value={loginData.password}
                                 onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
                                 className="w-full p-2.5 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -176,15 +182,15 @@ const Login = () => {
                         className={`w-full py-3 text-white rounded-lg font-bold mt-4 shadow-lg transform hover:scale-[1.02] transition-all ${loading ? 'opacity-70 cursor-not-allowed bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'
                             }`}
                     >
-                        {loading ? 'Logging in...' : 'Login'}
+                        {loading ? t.loggingIn : t.login}
                     </button>
                 </form>
 
                 {/* Help Links */}
                 <div className="mt-6 text-center">
-                    <a href="/forgot-password" className="text-blue-600 text-sm font-medium hover:underline block mb-2">Forgot Password?</a>
+                    <a href="/forgot-password" className="text-blue-600 text-sm font-medium hover:underline block mb-2">{t.forgotPassword}</a>
                     <p className="text-gray-600 text-sm">
-                        Don't have an account? <a href="/register" className="text-blue-600 font-bold hover:underline">Register</a>
+                        {t.noAccount} <a href="/register" className="text-blue-600 font-bold hover:underline">{t.register}</a>
                     </p>
                 </div>
             </div>

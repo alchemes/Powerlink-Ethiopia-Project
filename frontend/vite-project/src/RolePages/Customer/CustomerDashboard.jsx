@@ -49,31 +49,37 @@ const CustomerDashboard = () => {
             const userId = user?.id || user?.userID;
             const token = localStorage.getItem('token');
 
-            const [srRes, outRes] = await Promise.all([
+            const [srRes, outRes, userSrRes, userOutRes] = await Promise.all([
                 fetch(`${API_URL}/api/service-requests`, { headers: { 'Authorization': `Bearer ${token}` } }),
                 fetch(`${API_URL}/api/outages`,          { headers: { 'Authorization': `Bearer ${token}` } }),
+                fetch(`${API_URL}/api/service-requests/user/${userId}`, { headers: { 'Authorization': `Bearer ${token}` } }),
+                fetch(`${API_URL}/api/outages/user/${userId}`, { headers: { 'Authorization': `Bearer ${token}` } }),
             ]);
-            const [srData, outData] = await Promise.all([srRes.json(), outRes.json()]);
+            const [srData, outData, userSrData, userOutData] = await Promise.all([
+                srRes.json(), outRes.json(), userSrRes.json(), userOutRes.json()
+            ]);
 
-            // --- Filter to this user's items (string-compare IDs to avoid type mismatch) ---
-            const userRequests = (srData.success ? srData.requests : []).filter(
-                r => String(r.customer_id) === String(userId) ||
-                     String(r.created_by)  === String(userId)
-            );
-            const userOutages = (outData.success ? outData.outages : []).filter(
-                o => String(o.reported_by) === String(userId) ||
-                     String(o.customer_id) === String(userId)
-            );
+            // --- Use user-specific items for stats ---
+            const userRequests = userSrData.success ? (userSrData.tickets || userSrData.requests || []) : [];
+            const userOutages = userOutData.success ? userOutData.outages : [];
 
-            const all = [...userRequests, ...userOutages];
+            const allUserItems = [...userRequests, ...userOutages];
 
             // --- Stats ---
-            const openStatuses  = new Set(['pending','under_review','in_progress','assigned','approved']);
-            const doneStatuses  = new Set(['completed','resolved','paid']);
-            const openCount     = all.filter(i => openStatuses.has(i.status)).length;
-            const resolvedCount = all.filter(i => doneStatuses.has(i.status)).length;
+            const openCount = allUserItems.filter(i => {
+                const s = (i.status || '').toLowerCase();
+                return s.includes('pending') || s.includes('progress') || s.includes('assigned') || s.includes('review') || s.includes('approved');
+            }).length;
+            
+            const resolvedCount = allUserItems.filter(i => {
+                const s = (i.status || '').toLowerCase();
+                return s.includes('completed') || s.includes('resolved') || s.includes('paid');
+            }).length;
 
-            const completedItems = all.filter(i => doneStatuses.has(i.status) && i.updated_at && i.created_at);
+            const completedItems = allUserItems.filter(i => {
+                const s = (i.status || '').toLowerCase();
+                return (s.includes('completed') || s.includes('resolved') || s.includes('paid')) && i.updated_at && i.created_at;
+            });
             let avgTime = 'N/A';
             if (completedItems.length > 0) {
                 const totalHours = completedItems.reduce((sum, item) => {
@@ -121,37 +127,85 @@ const CustomerDashboard = () => {
                     return d.getFullYear() === year && d.getMonth() === month;
                 });
                 const reqs = inMonth(userRequests).length + inMonth(userOutages).length;
-                const done = inMonth([...userRequests, ...userOutages].filter(i => doneStatuses.has(i.status))).length;
+                const done = inMonth(allUserItems).filter(i => {
+                    const s = (i.status || '').toLowerCase();
+                    return s.includes('completed') || s.includes('resolved') || s.includes('paid');
+                }).length;
                 return { month: label, requests: reqs, completed: done };
             });
             setServiceRequests(chartData);
 
             // --- Pie chart: real status distribution ---
-            const pending    = all.filter(i => i.status === 'pending' || i.status === 'under_review').length;
-            const inProgress = all.filter(i => i.status === 'in_progress' || i.status === 'assigned' || i.status === 'approved').length;
+            const pending = allUserItems.filter(i => {
+                const s = (i.status || '').toLowerCase();
+                return s.includes('pending') || s.includes('review');
+            }).length;
+            const inProgress = allUserItems.filter(i => {
+                const s = (i.status || '').toLowerCase();
+                return s.includes('progress') || s.includes('assigned') || s.includes('approved');
+            }).length;
             setRequestStatus([
                 { name: 'Completed', value: resolvedCount,  color: '#10b981' },
                 { name: 'In Progress', value: inProgress,   color: '#3b82f6' },
                 { name: 'Pending',   value: pending,        color: '#f59e0b' },
             ]);
 
-            // --- Real outage history by location ---
+            // --- System-wide outage history by location ---
+            // Combine standalone outages with outage-type service requests (all system-wide)
+            const allSystemOutages = (outData.success ? outData.outages : []);
+            const allSystemRequests = (srData.success ? srData.requests : []);
+            const allOutageRequests = allSystemRequests.filter(r => (r.service_type || '').toLowerCase() === 'outage');
+            
+            const combinedOutages = [...allSystemOutages, ...allOutageRequests];
+
+            // List of Addis Ababa subcities for matching
+            const subcities = [
+                'Arada', 'Bole', 'Yeka', 'Kolfe Keranio', 'Akaky Kaliti', 
+                'Nifas Silk', 'Lafto', 'Nifas Silk-Lafto', 'Lideta', 
+                'Kirkos', 'Gullele', 'Addis Ketema', 'Lemi Kura'
+            ];
+
             const byLocation = {};
-            userOutages.forEach(o => {
-                const area = o.subcity || o.city || o.location || 'Unknown Area';
+            combinedOutages.forEach(o => {
+                // Get the most descriptive address string we have
+                const addressStr = (o.subcity || o.location || o.full_address || o.city || '').toString();
+                
+                // Try to extract a known subcity
+                let area = 'Other / Unspecified';
+                for (const sc of subcities) {
+                    if (addressStr.toLowerCase().includes(sc.toLowerCase())) {
+                        area = sc === 'Nifas Silk' || sc === 'Lafto' ? 'Nifas Silk-Lafto' : sc;
+                        break;
+                    }
+                }
+
+                // If no subcity matched but we have an address that isn't just "Addis Ababa"
+                if (area === 'Other / Unspecified' && addressStr && addressStr.toLowerCase() !== 'addis ababa') {
+                    // Split by comma and take the first part as a guess for the neighborhood
+                    area = addressStr.split(',')[0].trim();
+                    if (area.length > 20) {
+                        area = area.substring(0, 20) + '...';
+                    }
+                }
+                
+                if (!area) area = 'Unknown Area';
+
                 if (!byLocation[area]) byLocation[area] = { outages: 0, totalHours: 0, count: 0 };
                 byLocation[area].outages += 1;
                 if (o.created_at && o.updated_at) {
                     const hrs = Math.abs((new Date(o.updated_at) - new Date(o.created_at)) / 3600000);
-                    byLocation[area].totalHours += hrs;
-                    byLocation[area].count += 1;
+                    // Only count duration if it's reasonably resolved
+                    if (hrs > 0) {
+                        byLocation[area].totalHours += hrs;
+                        byLocation[area].count += 1;
+                    }
                 }
             });
             const outageRows = Object.entries(byLocation).map(([area, v]) => ({
                 area,
                 outages: v.outages,
-                avgDuration: v.count > 0 ? `${(v.totalHours / v.count).toFixed(1)} hrs` : 'N/A'
-            }));
+                avgDuration: v.count > 0 ? `${(v.totalHours / v.count).toFixed(1)} hrs` : 'Ongoing'
+            })).sort((a, b) => b.outages - a.outages);
             setOutageHistory(outageRows);
 
         } catch (error) {

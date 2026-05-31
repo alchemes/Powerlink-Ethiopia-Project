@@ -432,6 +432,61 @@ const Ticket = () => {
                                 <p className="text-gray-700 bg-gray-50 p-4 rounded-lg">{selectedTicket.description}</p>
                             </div>
 
+                            {/* Customer Feedback for Completed Tickets */}
+                            {selectedTicket.status === 'completed' && (
+                                <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-5">
+                                    <h3 className="font-bold text-blue-900 mb-2 text-lg">Has your issue been resolved?</h3>
+                                    <p className="text-blue-700 mb-4">The technician marked this task as completed. Please confirm if your service is working normally.</p>
+                                    <div className="flex gap-4">
+                                        <button 
+                                            onClick={async () => {
+                                                try {
+                                                    const res = await fetch(`${API_BASE_URL}/api/service-requests/${selectedTicket.id}`, {
+                                                        method: 'PATCH',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ status: 'resolved' })
+                                                    });
+                                                    if (res.ok) {
+                                                        alert('Thank you for confirming! Ticket resolved.');
+                                                        setSelectedTicket(prev => ({...prev, status: 'resolved'}));
+                                                        fetchTickets();
+                                                    }
+                                                } catch (e) { console.error(e); alert('Error updating ticket'); }
+                                            }}
+                                            className="px-5 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium flex items-center transition-colors"
+                                        >
+                                            <CheckCircle size={18} className="mr-2" />
+                                            Yes, it is working
+                                        </button>
+                                        <button 
+                                            onClick={async () => {
+                                                try {
+                                                    const reason = prompt('Please describe what is still not working:');
+                                                    if (reason === null) return;
+                                                    const res = await fetch(`${API_BASE_URL}/api/service-requests/${selectedTicket.id}`, {
+                                                        method: 'PATCH',
+                                                        headers: { 'Content-Type': 'application/json' },
+                                                        body: JSON.stringify({ 
+                                                            status: 'approved',
+                                                            supervisor_notes: `Customer Reopened Ticket: ${reason} (Please reassign to technician)`
+                                                        })
+                                                    });
+                                                    if (res.ok) {
+                                                        alert('Ticket reopened and sent back to your supervisor for reassignment.');
+                                                        setSelectedTicket(prev => ({...prev, status: 'approved'}));
+                                                        fetchTickets();
+                                                    }
+                                                } catch (e) { console.error(e); alert('Error updating ticket'); }
+                                            }}
+                                            className="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium flex items-center transition-colors"
+                                        >
+                                            <XCircle size={18} className="mr-2" />
+                                            No, it is not working
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Supervisor Notes */}
                             {selectedTicket.supervisorNotes && (
                                 <div className="mb-6">

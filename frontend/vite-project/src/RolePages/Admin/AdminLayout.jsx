@@ -4,11 +4,13 @@ import {
     Users, BarChart, Bell, UserPlus, MessageSquare, Download,
     Settings, Home, AlertTriangle, Wrench, FileText, Mail, DollarSign, TrendingUp,
     ChevronRight, Eye, Edit, Trash2, Server, Menu, Moon, Sun, User, Calendar, HelpCircle,
-    PieChart as PieChartIcon, LineChart as LineChartIcon, Map, Camera, X, LogOut, Lock, UserCog, Palette
+    PieChart as PieChartIcon, LineChart as LineChartIcon, Map, Camera, X, LogOut, Lock, UserCog, Palette, Globe
 } from 'lucide-react';
 import { useNotifications } from '../../hooks/useNotifications';
+import { useLang, LangToggleButton } from '../../context/LanguageContext';
 
 const AdminLayout = () => {
+    const { t, lang, toggleLang } = useLang();
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const [showPhotoUpload, setShowPhotoUpload] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
@@ -50,37 +52,37 @@ const AdminLayout = () => {
     const getMenuItems = () => {
         if (userRole === 'customer') {
             return [
-                { icon: <Home size={18} />, label: 'Dashboard', path: '/dashboard' },
-                { icon: <AlertTriangle size={18} />, label: 'Report Outage', path: '/report-outage' },
-                { icon: <FileText size={18} />, label: 'My Tickets', path: '/ticket' },
-                { icon: <DollarSign size={18} />, label: 'Payments', path: '/payments' },
-                { icon: <Wrench size={18} />, label: 'Request Service', path: '/request-service' },
-                { icon: <Bell size={18} />, label: 'Notifications', path: '/notifications' },
-                { icon: <FileText size={18} />, label: 'History', path: '/history' },
-                { icon: <User size={18} />, label: 'Profile', path: '/profile' },
+                { icon: <Home size={18} />, label: t.dashboard, path: '/dashboard' },
+                { icon: <AlertTriangle size={18} />, label: t.reportOutage, path: '/report-outage' },
+                { icon: <FileText size={18} />, label: t.myTickets, path: '/ticket' },
+                { icon: <DollarSign size={18} />, label: t.payments, path: '/payments' },
+                { icon: <Wrench size={18} />, label: t.requestService, path: '/request-service' },
+                { icon: <Bell size={18} />, label: t.notifications, path: '/notifications' },
+                { icon: <FileText size={18} />, label: t.history, path: '/history' },
+                { icon: <User size={18} />, label: t.profile, path: '/profile' },
             ];
         }
 
         if (userRole === 'supervisor') {
             return [
-                { icon: <Home size={18} />, label: 'Dashboard', path: '/dashboard' },
-                { icon: <Wrench size={18} />, label: 'Assign Tasks', path: '/supervisor/assign-tasks' },
-                { icon: <FileText size={18} />, label: 'Manage Requests', path: '/supervisor/requests' },
-                { icon: <Eye size={18} />, label: 'Validate Documents', path: '/supervisor/validate' },
-                { icon: <Bell size={18} />, label: 'Notifications', path: '/supervisor/notifications' },
-                { icon: <FileText size={18} />, label: 'History', path: '/supervisor/history' },
-                { icon: <MessageSquare size={18} />, label: 'Chat', path: '/supervisor/chat' },
+                { icon: <Home size={18} />, label: t.dashboard, path: '/dashboard' },
+                { icon: <Wrench size={18} />, label: t.assignTasks, path: '/supervisor/assign-tasks' },
+                { icon: <FileText size={18} />, label: t.manageRequests, path: '/supervisor/requests' },
+                { icon: <Eye size={18} />, label: t.validateDocuments, path: '/supervisor/validate' },
+                { icon: <Bell size={18} />, label: t.notifications, path: '/supervisor/notifications' },
+                { icon: <FileText size={18} />, label: t.history, path: '/supervisor/history' },
+                { icon: <MessageSquare size={18} />, label: t.chat, path: '/supervisor/chat' },
             ];
         }
         
         // Admin menu (default)
         return [
-            { icon: <Home size={18} />, label: 'Dashboard', path: '/dashboard' },
-            { icon: <Users size={18} />, label: 'Manage Accounts', path: '/admin/manage-accounts' },
-            { icon: <UserPlus size={18} />, label: 'Register Staff', path: '/admin/register-staff' },
-            { icon: <Bell size={18} />, label: 'Notices & Alerts', path: '/admin/notices' },
-            { icon: <BarChart size={18} />, label: 'Reports Page', path: '/admin/report' },
-            { icon: <MessageSquare size={18} />, label: 'Chat', path: '/admin/chat' },
+            { icon: <Home size={18} />, label: t.dashboard, path: '/dashboard' },
+            { icon: <Users size={18} />, label: t.manageAccounts, path: '/admin/manage-accounts' },
+            { icon: <UserPlus size={18} />, label: t.registerStaff, path: '/admin/register-staff' },
+            { icon: <Bell size={18} />, label: t.noticesAlerts, path: '/admin/notices' },
+            { icon: <BarChart size={18} />, label: t.reportsPage, path: '/admin/report' },
+            { icon: <MessageSquare size={18} />, label: t.chat, path: '/admin/chat' },
         ];
     };
 
@@ -137,7 +139,7 @@ const AdminLayout = () => {
                 {/* Sidebar Header */}
                 <div className={`p-6 flex items-center justify-between ${darkMode ? 'border-b border-gray-700' : 'border-b border-gray-200'}`}>
                     <h1 className={`text-xl font-bold ${!sidebarOpen && 'hidden'}`}>
-                        {userRole === 'customer' ? 'CUSTOMER' : userRole === 'supervisor' ? 'SUPERVISOR' : 'ADMIN'}
+                        {userRole === 'customer' ? t.customer : userRole === 'supervisor' ? t.supervisor : t.admin}
                     </h1>
                     <button onClick={() => setSidebarOpen(!sidebarOpen)} className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`}>
                         <Menu size={20} />
@@ -169,14 +171,14 @@ const AdminLayout = () => {
                         <h3 className="font-bold text-lg">
                             {JSON.parse(localStorage.getItem('user') || '{}').firstName || 'Admin'} {JSON.parse(localStorage.getItem('user') || '{}').lastName || 'User'}
                         </h3>
-                        <p className={`text-sm ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>Smart Admin</p>
+                        <p className={`text-sm ${darkMode ? 'text-cyan-400' : 'text-blue-600'}`}>{t.smartAdmin}</p>
 
                         {/* Photo Upload Modal */}
                         {showPhotoUpload && (
                             <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowPhotoUpload(false)}>
                                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200'} rounded-xl p-6 max-w-sm w-full mx-4 border`} onClick={(e) => e.stopPropagation()}>
                                     <div className="flex justify-between items-center mb-4">
-                                        <h3 className="text-lg font-bold">Update Profile Photo</h3>
+                                        <h3 className="text-lg font-bold">{t.updateProfilePhoto}</h3>
                                         <button onClick={() => setShowPhotoUpload(false)} className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`}>
                                             <X size={20} />
                                         </button>
@@ -186,8 +188,8 @@ const AdminLayout = () => {
                                         <label className="block">
                                             <div className={`border-2 border-dashed ${darkMode ? 'border-gray-700 hover:border-cyan-400' : 'border-gray-300 hover:border-blue-500'} rounded-lg p-6 text-center cursor-pointer transition`}>
                                                 <Camera className={`mx-auto ${darkMode ? 'text-gray-400' : 'text-gray-500'} mb-2`} size={32} />
-                                                <p className={`${darkMode ? 'text-gray-400' : 'text-gray-600'} text-sm mb-2`}>Click to upload photo</p>
-                                                <p className={`${darkMode ? 'text-gray-500' : 'text-gray-400'} text-xs`}>JPG, PNG or GIF (max 2MB)</p>
+                                                <p className={`${darkMode ? 'text-gray-400' : 'text-gray-600'} text-sm mb-2`}>{t.clickUpload}</p>
+                                                <p className={`${darkMode ? 'text-gray-500' : 'text-gray-400'} text-xs`}>{t.fileTypes}</p>
                                                 <input
                                                     type="file"
                                                     accept="image/*"
@@ -202,7 +204,7 @@ const AdminLayout = () => {
                                                 onClick={removePhoto}
                                                 className="w-full py-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition border border-red-500/30"
                                             >
-                                                Remove Current Photo
+                                                {t.removePhoto}
                                             </button>
                                         )}
                                     </div>
@@ -247,11 +249,13 @@ const AdminLayout = () => {
             <div className="flex-1 overflow-y-auto">
                 {/* Top Bar */}
                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-sm'} p-4 flex justify-between items-center border-b sticky top-0 z-10`}>
-                    <div className="flex-1">
+                    <div className="flex items-center gap-3">
+                        {/* Language Toggle - top left */}
+                        <LangToggleButton darkMode={darkMode} />
                         <input 
                             type="text" 
-                            placeholder="Search..." 
-                            className={`${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-64 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                            placeholder={t.search} 
+                            className={`${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-48 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
                         />
                     </div>
                     <div className="flex items-center gap-4">
@@ -293,8 +297,8 @@ const AdminLayout = () => {
                             <div className="fixed inset-0 z-20" onClick={() => setShowSettings(false)}></div>
                             <div className={`absolute right-4 top-16 ${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200'} rounded-xl shadow-xl border w-72 z-30`}>
                                 <div className={`p-4 ${darkMode ? 'border-b border-gray-700' : 'border-b border-gray-200'}`}>
-                                    <h3 className="text-lg font-bold">Settings</h3>
-                                    <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Manage your account preferences</p>
+                                    <h3 className="text-lg font-bold">{t.settings}</h3>
+                                    <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>{t.manageAccountPrefs}</p>
                                 </div>
                                 
                                 <div className="p-2">
@@ -307,16 +311,16 @@ const AdminLayout = () => {
                                     >
                                         <UserCog size={18} className={darkMode ? 'text-cyan-400' : 'text-blue-600'} />
                                         <div className="text-left">
-                                            <div className="font-medium">Profile Settings</div>
-                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Update photo and info</div>
+                                            <div className="font-medium">{t.profileSettings}</div>
+                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{t.updatePhoto}</div>
                                         </div>
                                     </button>
 
                                     <button className={`w-full flex items-center gap-3 px-4 py-3 ${darkMode ? 'text-gray-300 hover:bg-[#141b2d]' : 'text-gray-700 hover:bg-gray-50'} rounded-lg transition`}>
                                         <Lock size={18} className={darkMode ? 'text-cyan-400' : 'text-blue-600'} />
                                         <div className="text-left">
-                                            <div className="font-medium">Change Password</div>
-                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Update your password</div>
+                                            <div className="font-medium">{t.changePassword}</div>
+                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{t.updatePassword}</div>
                                         </div>
                                     </button>
 
@@ -326,9 +330,9 @@ const AdminLayout = () => {
                                     >
                                         <Palette size={18} className={darkMode ? 'text-cyan-400' : 'text-blue-600'} />
                                         <div className="text-left">
-                                            <div className="font-medium">Appearance</div>
+                                            <div className="font-medium">{t.appearance}</div>
                                             <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                                                {darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                                                {darkMode ? t.switchLight : t.switchDark}
                                             </div>
                                         </div>
                                     </button>
@@ -336,8 +340,8 @@ const AdminLayout = () => {
                                     <button className={`w-full flex items-center gap-3 px-4 py-3 ${darkMode ? 'text-gray-300 hover:bg-[#141b2d]' : 'text-gray-700 hover:bg-gray-50'} rounded-lg transition`}>
                                         <Bell size={18} className={darkMode ? 'text-cyan-400' : 'text-blue-600'} />
                                         <div className="text-left">
-                                            <div className="font-medium">Notifications</div>
-                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Manage alerts</div>
+                                            <div className="font-medium">{t.notifications}</div>
+                                            <div className={`text-xs ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{t.manageAlerts}</div>
                                         </div>
                                     </button>
 
@@ -349,8 +353,8 @@ const AdminLayout = () => {
                                     >
                                         <LogOut size={18} />
                                         <div className="text-left">
-                                            <div className="font-medium">Logout</div>
-                                            <div className="text-xs text-red-400/70">Sign out of your account</div>
+                                            <div className="font-medium">{t.logout}</div>
+                                            <div className="text-xs text-red-400/70">{t.signOut}</div>
                                         </div>
                                     </button>
                                 </div>

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { UserPlus, CheckCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { useLang, LangToggleButton } from '../context/LanguageContext';
 
 const Registration = () => {
+    const { t } = useLang();
     const [step, setStep] = useState(0); // Start at 0 for BP number question
     const [hasBPNumber, setHasBPNumber] = useState(null);
     const [formData, setFormData] = useState({
@@ -148,7 +150,11 @@ const Registration = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+        <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4 relative">
+            {/* Language Toggle - Top Left */}
+            <div className="absolute top-4 left-4 z-10">
+                <LangToggleButton />
+            </div>
             <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-2xl">
 
                 {submitted ? (
