@@ -9,7 +9,7 @@ const DashboardWrapper = () => {
     const userRole = user.role || 'admin';
 
     // Show appropriate dashboard based on role
-    if (userRole === 'customer') {
+    if (userRole === 'customer' || userRole === 'business') {
         return <CustomerDashboard />;
     } else if (userRole === 'supervisor') {
         return <SupervisorDashboardModern />;

@@ -50,7 +50,7 @@ const AdminLayout = () => {
 
     // Define menu items based on role
     const getMenuItems = () => {
-        if (userRole === 'customer') {
+        if (userRole === 'customer' || userRole === 'business') {
             return [
                 { icon: <Home size={18} />, label: t.dashboard, path: '/dashboard' },
                 { icon: <AlertTriangle size={18} />, label: t.reportOutage, path: '/report-outage' },
@@ -267,7 +267,7 @@ const AdminLayout = () => {
                         </button>
                         <button 
                             onClick={() => {
-                                if (userRole === 'customer') navigate('/notifications');
+                                if (userRole === 'customer' || userRole === 'business') navigate('/notifications');
                                 else if (userRole === 'supervisor') navigate('/supervisor/notifications');
                                 else navigate('/admin/notices');
                             }}

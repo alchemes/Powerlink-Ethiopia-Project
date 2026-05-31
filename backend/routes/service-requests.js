@@ -159,7 +159,8 @@ router.get('/', async (req, res) => {
           sr.updated_at,
           COALESCE(u.first_name, u.username) AS requested_by_name,
           u.email AS requested_by_email,
-          u."userID" AS requested_by_id
+          u."userID" AS requested_by_id,
+          u.role AS requested_by_role
         FROM service_requests sr
         LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
         ORDER BY 
@@ -191,7 +192,7 @@ router.get('/', async (req, res) => {
     if (userIds.length > 0) {
       try {
         const uBatch = await pool.query(
-          `SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+          `SELECT u."userID" AS id, u.email, u.username, u.role, cp."firstName" AS first_name, cp."lastName" AS last_name
            FROM public.users u
            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
            WHERE u."userID" = ANY($1)`,
@@ -228,6 +229,7 @@ router.get('/', async (req, res) => {
         mappedRow.requested_by_id = requester.id;
         mappedRow.requested_by_email = requester.email;
         mappedRow.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
+        mappedRow.requested_by_role = requester.role;
       }
       return mappedRow;
     });
@@ -271,7 +273,7 @@ router.get('/pending', async (req, res) => {
     if (dbTableVariant === 'new') {
       // attach requester info via join
       const pendingWithRequester = await pool.query(`
-        SELECT sr.*, COALESCE(u.first_name, u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id
+        SELECT sr.*, COALESCE(u.first_name, u.username) AS requested_by_name, u.email AS requested_by_email, u."userID" AS requested_by_id, u.role AS requested_by_role
         FROM service_requests sr
         LEFT JOIN public.users u ON (sr.created_by = u."userID" OR sr.created_by = u.id)
         WHERE sr.status IN ('pending', 'under_review')
@@ -291,7 +293,7 @@ router.get('/pending', async (req, res) => {
     if (userIds.length > 0) {
       try {
         const uBatch = await pool.query(
-          `SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+          `SELECT u."userID" AS id, u.email, u.username, u.role, cp."firstName" AS first_name, cp."lastName" AS last_name
            FROM public.users u
            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
            WHERE u."userID" = ANY($1)`,
@@ -325,6 +327,7 @@ router.get('/pending', async (req, res) => {
         base.requested_by_id = requester.id;
         base.requested_by_email = requester.email;
         base.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
+        base.requested_by_role = requester.role;
       }
       return base;
     });
@@ -575,6 +578,23 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // --- Business Customer Logic ---
+    // If user is a business, their requests automatically get high priority
+    let reqPriority = 'medium';
+    let legacyPriority = 'Normal';
+    
+    if (createdByValue) {
+      try {
+        const uRes = await pool.query('SELECT role FROM public.users WHERE "userID" = $1 LIMIT 1', [createdByValue]);
+        if (uRes.rows.length > 0 && uRes.rows[0].role === 'business') {
+          reqPriority = 'high';
+          legacyPriority = 'High';
+        }
+      } catch (e) {
+        console.warn('Failed to check user role for priority mapping:', e.message);
+      }
+    }
+
     let result;
 
     if (dbTableVariant === 'new') {
@@ -594,9 +614,10 @@ router.post('/', async (req, res) => {
           full_address,
           documents,
           created_by,
-          status
+          status,
+          priority
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending')
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending', $14)
         RETURNING *
       `, [
         ticketIdValue,
@@ -611,7 +632,8 @@ router.post('/', async (req, res) => {
         nearbyLandmarkValue,
         fullAddressValue,
         JSON.stringify(documents || []),
-        createdByValue
+        createdByValue,
+        reqPriority
       ]);
     } else {
       // legacy "ServiceRequest" schema: map fields conservatively
@@ -653,11 +675,11 @@ router.post('/', async (req, res) => {
           priority,
           userID,
           description
-        ) VALUES ($1, ${locationExpr}, 'Pending', 'Normal', $2, $3)
+        ) VALUES ($1, ${locationExpr}, 'Pending', $4, $2, $3)
         RETURNING *
       `;
 
-      result = await pool.query(insertQuery, [legacyRequestType, createdByValue, JSON.stringify(descriptionObj)]);
+      result = await pool.query(insertQuery, [legacyRequestType, createdByValue, JSON.stringify(descriptionObj), legacyPriority]);
     }
 
     const created = result.rows[0];

@@ -124,6 +124,18 @@ router.post('/', async (req, res) => {
       });
     }
 
+    let overrideUrgency = urgency;
+    if (reported_by) {
+      try {
+        const uRes = await pool.query('SELECT role FROM public.users WHERE "userID" = $1 LIMIT 1', [reported_by]);
+        if (uRes.rows.length > 0 && uRes.rows[0].role === 'business') {
+          overrideUrgency = 'high';
+        }
+      } catch (e) {
+        console.warn('Failed to check user role for outage urgency mapping:', e.message);
+      }
+    }
+
     const result = await pool.query(`
       INSERT INTO outages (
         title, 
@@ -144,7 +156,7 @@ router.post('/', async (req, res) => {
       title, 
       description, 
       outage_type, 
-      urgency, 
+      overrideUrgency, 
       latitude, 
       longitude, 
       address, 

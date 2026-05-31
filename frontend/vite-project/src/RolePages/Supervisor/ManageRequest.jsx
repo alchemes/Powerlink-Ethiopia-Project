@@ -98,6 +98,7 @@ const ManageRequest = () => {
                         assignedTo: request.assigned_to_username || 'Not assigned',
                         requestedBy: request.requested_by_name || request.requested_by_email || null,
                         requestedByEmail: request.requested_by_email || null,
+                        isBusiness: request.requested_by_role === 'business',
                     createdAt: request.created_at
                 }));
                 setRequests(formattedRequests);
@@ -309,13 +310,22 @@ const ManageRequest = () => {
                                 <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
                                     {filteredRequests.map(request => (
                                         <div key={request.id}
-                                            className={`p-4 border rounded-lg cursor-pointer ${darkMode ? 'bg-[#141b2d] border-gray-700 hover:bg-[#0f1419]' : 'bg-white border-gray-200 hover:bg-gray-50'} ${selectedRequest?.id === request.id ? (darkMode ? 'border-cyan-400 bg-cyan-400/10' : 'border-blue-500 bg-blue-50') : ''}`}
+                                            className={`p-4 border rounded-lg cursor-pointer ${request.isBusiness ? (darkMode ? 'bg-purple-900/20 border-purple-500 hover:bg-purple-900/40' : 'bg-purple-50 border-purple-300 hover:bg-purple-100') : (darkMode ? 'bg-[#141b2d] border-gray-700 hover:bg-[#0f1419]' : 'bg-white border-gray-200 hover:bg-gray-50')} ${selectedRequest?.id === request.id ? (darkMode ? 'ring-2 ring-cyan-400' : 'ring-2 ring-blue-500') : ''}`}
                                             onClick={() => setSelectedRequest(request)}
                                         >
                                             <div className="flex justify-between items-start mb-2">
                                                 <div>
-                                                    <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-800'}`}>{request.id}</div>
-                                                    <h3 className={`font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>{request.type}</h3>
+                                                    <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+                                                        {request.id}
+                                                    </div>
+                                                    <h3 className={`font-semibold flex items-center gap-2 ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>
+                                                        {request.type}
+                                                        {request.isBusiness && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-200 text-purple-800 uppercase tracking-wider">
+                                                                Business
+                                                            </span>
+                                                        )}
+                                                    </h3>
                                                 </div>
                                                 <div className="flex items-center space-x-2">
                                                     <span className={`px-2 py-1 rounded-full text-xs ${getPriorityColor(request.priority)}`}>

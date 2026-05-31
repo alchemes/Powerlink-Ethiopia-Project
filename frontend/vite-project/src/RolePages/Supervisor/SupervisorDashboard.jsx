@@ -148,13 +148,18 @@ const SupervisorDashboard = () => {
                             <div className="p-8 text-center text-gray-500">No high priority requests</div>
                         ) : (
                             <div className="divide-y divide-gray-100">
-                                {highPriorityRequests.map((request) => (
-                                    <div key={request.id} className="p-4 hover:bg-gray-50 transition-colors flex justify-between items-center cursor-pointer" onClick={() => navigate('/supervisor/requests')}>
+                                {highPriorityRequests.map((request) => {
+                                    const isBusiness = request.requested_by_role === 'business';
+                                    return (
+                                    <div key={request.id} className={`p-4 transition-colors flex justify-between items-center cursor-pointer border-l-4 ${isBusiness ? 'bg-purple-50 hover:bg-purple-100 border-purple-500' : 'bg-white hover:bg-gray-50 border-transparent'}`} onClick={() => navigate('/supervisor/requests')}>
                                         <div>
                                             <div className="flex items-center gap-2">
-                                                <span className="font-bold text-gray-800">{request.ticket_id}</span>
+                                                <span className={`font-bold ${isBusiness ? 'text-purple-900' : 'text-gray-800'}`}>{request.ticket_id}</span>
                                                 <span className="text-gray-400">|</span>
                                                 <span className="font-medium text-gray-700">{formatServiceType(request.service_type)}</span>
+                                                {isBusiness && (
+                                                    <span className="ml-1 bg-purple-200 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide">Business</span>
+                                                )}
                                             </div>
                                             <div className="text-xs text-gray-600 mt-1">{request.full_name} • {request.city}</div>
                                             <div className="text-xs text-red-500 font-medium mt-1">Wait Time: {calculateWaitTime(request.created_at)}</div>
@@ -166,7 +171,8 @@ const SupervisorDashboard = () => {
                                             </div>
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
@@ -185,13 +191,18 @@ const SupervisorDashboard = () => {
                             <div className="p-8 text-center text-gray-500">No pending requests</div>
                         ) : (
                             <div className="divide-y divide-gray-100">
-                                {normalPriorityRequests.map((request) => (
-                                    <div key={request.id} className="p-4 hover:bg-gray-50 transition-colors flex justify-between items-center cursor-pointer" onClick={() => navigate('/supervisor/requests')}>
+                                {normalPriorityRequests.map((request) => {
+                                    const isBusiness = request.requested_by_role === 'business';
+                                    return (
+                                    <div key={request.id} className={`p-4 transition-colors flex justify-between items-center cursor-pointer border-l-4 ${isBusiness ? 'bg-purple-50 hover:bg-purple-100 border-purple-500' : 'bg-white hover:bg-gray-50 border-transparent'}`} onClick={() => navigate('/supervisor/requests')}>
                                         <div>
                                             <div className="flex items-center gap-2">
-                                                <span className="font-bold text-gray-800">{request.ticket_id}</span>
+                                                <span className={`font-bold ${isBusiness ? 'text-purple-900' : 'text-gray-800'}`}>{request.ticket_id}</span>
                                                 <span className="text-gray-400">|</span>
                                                 <span className="font-medium text-gray-700">{formatServiceType(request.service_type)}</span>
+                                                {isBusiness && (
+                                                    <span className="ml-1 bg-purple-200 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide">Business</span>
+                                                )}
                                             </div>
                                             <div className="text-xs text-gray-600 mt-1">{request.full_name} • {request.city}, {request.woreda}</div>
                                             <div className="text-xs text-gray-500 mt-1">Wait Time: {calculateWaitTime(request.created_at)}</div>
@@ -200,7 +211,8 @@ const SupervisorDashboard = () => {
                                             Review
                                         </button>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
