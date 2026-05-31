@@ -23,7 +23,14 @@ const connectionConfig = process.env.DATABASE_URL ? {
   ssl: isSupabaseDirect ? { rejectUnauthorized: false } : false
 };
 
-const pool = new Pool(connectionConfig);
+const pool = new Pool({
+  ...connectionConfig,
+  max: 20,                  // max connections in pool (default 10 is too low under load)
+  min: 2,                   // keep 2 connections warm at all times
+  idleTimeoutMillis: 30000, // close idle connections after 30s
+  connectionTimeoutMillis: 5000, // fail fast if no connection available within 5s
+  statement_timeout: 30000, // kill queries running longer than 30s
+});
 
 // Test the connection
 pool.on('connect', () => {

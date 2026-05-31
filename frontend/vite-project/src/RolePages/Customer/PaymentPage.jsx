@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import API_BASE_URL, { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const PaymentPage = () => {
   const { ticketId } = useParams();
@@ -104,7 +105,8 @@ const PaymentPage = () => {
   if (!ticket) return <div className="p-6">Ticket not found.</div>;
 
   return (
-    <div className="max-w-3xl mx-auto p-6 bg-white rounded shadow">
+    <div className="max-w-3xl mx-auto p-6 bg-white rounded shadow relative">
+      {submitting && <SpinLoader message="Redirecting to Chapa..." />}
       <h2 className="text-2xl font-bold mb-4">Make Payment for {ticket.ticket_id || ticket.id}</h2>
       <p className="text-gray-700 mb-2">Service: {ticket.service_type}</p>
       <p className="text-gray-700 mb-4">Customer: {ticket.full_name || ticket.requested_by_name}</p>

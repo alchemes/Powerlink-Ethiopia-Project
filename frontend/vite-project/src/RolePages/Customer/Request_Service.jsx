@@ -12,6 +12,7 @@ import {
     Zap
 } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 import NewConnection from './NewConnection';
 import Relocation from './Relocation';
 import MeterSeparation from './MeterSeparation';
@@ -403,6 +404,7 @@ const RequestService = () => {
 
     return (
         <div className="max-w-4xl mx-auto">
+            {submitting && <SpinLoader message="Uploading documents & submitting your request..." />}
             {/* Header */}
                 {step === 1 && (
                 <div className="mb-8">

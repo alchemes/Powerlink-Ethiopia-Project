@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import GISMap from '../../components/SimpleGISMap';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -135,6 +136,7 @@ const Dashboard = () => {
             return;
         }
 
+        setSubmitting(true);
         try {
             // Prepare outage report data
             const outageReport = {
@@ -206,11 +208,14 @@ const Dashboard = () => {
         } catch (error) {
             console.error('Error submitting outage:', error);
             alert('Failed to submit outage report. Please try again.');
+        } finally {
+            setSubmitting(false);
         }
     };
 
     return (
         <>
+            {submitting && <SpinLoader message="Submitting your outage report..." />}
             {!showOutageForm && !showMap && (
                 <>
                     {/* Dashboard Stats */}

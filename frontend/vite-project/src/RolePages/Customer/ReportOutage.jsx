@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { MapPin, Navigation, Map, CheckCircle } from 'lucide-react';
 import OpenStreetMapOutage from '../../components/OpenStreetMapOutage';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 const ReportOutage = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
     const [showMap, setShowMap] = useState(false);
@@ -10,6 +11,7 @@ const ReportOutage = () => {
     const [errors, setErrors] = useState({});
     const [step, setStep] = useState(1);
     const [finalTicketId, setFinalTicketId] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
     const [outageData, setOutageData] = useState({
         location: '',
@@ -120,6 +122,7 @@ const ReportOutage = () => {
             return;
         }
 
+        setSubmitting(true);
         const ticketId = `OUT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 100000)).padStart(5, '0')}`;
         
         try {
@@ -186,6 +189,8 @@ const ReportOutage = () => {
         } catch (error) {
             console.error('Error submitting outage:', error);
             setErrors({ description: 'Network error submitting report' });
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -255,6 +260,7 @@ const ReportOutage = () => {
 
     return (
         <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6`}>
+            {submitting && <SpinLoader message="Submitting outage report..." />}
             <div className="max-w-3xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">

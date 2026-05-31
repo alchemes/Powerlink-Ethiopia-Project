@@ -19,19 +19,22 @@ async function sendNotification(userId, role, title, message, type='info') {
       sse.broadcast('notification', { title, message, type, time: new Date() }, userId);
 
       if (user && user.role === 'customer' && user.email) {
-        await sendEmailNotification(user.email, title, message);
+        sendEmailNotification(user.email, title, message).catch(console.error);
       }
     } else if (role) {
       const users = await pool.query("SELECT id, email FROM users WHERE role = $1", [role]);
-      for (const u of users.rows) {
+      
+      const promises = users.rows.map(async (u) => {
         await pool.query(
           "INSERT INTO notifications (user_id, type, title, message) VALUES ($1, $2, $3, $4)",
           [u.id, type, title, message]
         );
         if (role === 'customer' && u.email) {
-          await sendEmailNotification(u.email, title, message);
+          sendEmailNotification(u.email, title, message).catch(console.error);
         }
-      }
+      });
+      await Promise.all(promises);
+      
       sse.broadcast('notification', { title, message, type, time: new Date() }, null, role);
     }
   } catch(e) {
@@ -181,25 +184,27 @@ router.get('/', async (req, res) => {
 
     // legacy: query different table
     const legacyRows = await pool.query('SELECT ticketid as ticket_id, requesttype as request_type, status, priority, technicianid, userid, description, submissiondate as created_at FROM "ServiceRequest" ORDER BY submissiondate DESC');
-    const mapped = await Promise.all(legacyRows.rows.map(async (row) => {
+
+    // Batch-fetch all users in one query to avoid N+1
+    const userIds = [...new Set(legacyRows.rows.map(r => r.userid).filter(Boolean))];
+    const userMap = {};
+    if (userIds.length > 0) {
+      try {
+        const uBatch = await pool.query(
+          `SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+           FROM public.users u
+           LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+           WHERE u."userID" = ANY($1)`,
+          [userIds]
+        );
+        uBatch.rows.forEach(u => { userMap[u.id] = u; });
+      } catch (e) { /* ignore, requester info is optional */ }
+    }
+
+    const mapped = legacyRows.rows.map((row) => {
       let desc = {};
       try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
-      const originalTicket = desc.originalTicketId || null;
-      const docs = await getDocumentsForLegacy(row.ticketid || row.ticket_id, originalTicket);
-      // fetch requester info if userid present
-      let requester = null;
-      try {
-        if (row.userid) {
-          const ures = await pool.query(`
-            SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
-            FROM public.users u
-            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
-            WHERE u."userID" = $1
-          `, [row.userid]);
-          if (ures.rows.length) requester = ures.rows[0];
-        }
-      } catch (e) { requester = null; }
-
+      const requester = row.userid ? userMap[row.userid] : null;
       const mappedRow = {
         id: row.ticketid || row.ticket_id,
         ticket_id: row.ticketid || row.ticket_id,
@@ -211,7 +216,7 @@ router.get('/', async (req, res) => {
         subcity: desc.subCity || desc.subcity || desc.kebele || null,
         kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
-        documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+        documents: desc.documents || [],
         status: mapLegacyStatus(row.status),
         priority: row.priority,
         assigned_to: row.technicianid || row.technicianID,
@@ -225,7 +230,7 @@ router.get('/', async (req, res) => {
         mappedRow.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
       }
       return mappedRow;
-    }));
+    });
     res.json({ success: true, requests: mapped, count: mapped.length });
   } catch (error) {
     console.error('Error fetching service requests:', error);
@@ -279,29 +284,27 @@ router.get('/pending', async (req, res) => {
 
     // legacy: consider legacy statuses
     const legacyRows = await pool.query(`SELECT ticketid as ticket_id, requesttype as request_type, status, priority, userid, description, submissiondate as created_at FROM "ServiceRequest" WHERE lower(status) IN ('pending','validating') ORDER BY submissiondate ASC`);
-    const mapped = await Promise.all(legacyRows.rows.map(async (row) => {
+
+    // Batch-fetch users in one query
+    const userIds = [...new Set(legacyRows.rows.map(r => r.userid).filter(Boolean))];
+    const userMap = {};
+    if (userIds.length > 0) {
+      try {
+        const uBatch = await pool.query(
+          `SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
+           FROM public.users u
+           LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
+           WHERE u."userID" = ANY($1)`,
+          [userIds]
+        );
+        uBatch.rows.forEach(u => { userMap[u.id] = u; });
+      } catch (e) { /* ignore */ }
+    }
+
+    const mapped = legacyRows.rows.map((row) => {
       let desc = {};
       try { desc = row.description ? JSON.parse(row.description) : {}; } catch (e) { desc = {}; }
-      const originalTicket = desc.originalTicketId || null;
-      const docs = await getDocumentsForLegacy(row.ticketid || row.ticket_id, originalTicket);
-
-      // fetch requester if userid present
-      let requester = null;
-      try {
-        if (row.userid) {
-          const ures = await pool.query(`
-            SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name
-            FROM public.users u
-            LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID"
-            WHERE u."userID" = $1
-          `, [row.userid]);
-          if (ures.rows.length) requester = ures.rows[0];
-        } else if (desc && desc.requestedById) {
-          const ures = await pool.query(`SELECT u."userID" AS id, u.email, u.username, cp."firstName" AS first_name, cp."lastName" AS last_name FROM public.users u LEFT JOIN public.customer_profiles cp ON cp."userID" = u."userID" WHERE u."userID" = $1`, [desc.requestedById]);
-          if (ures.rows.length) requester = ures.rows[0];
-        }
-      } catch (e) { requester = null; }
-
+      const requester = row.userid ? userMap[row.userid] : (desc.requestedById ? userMap[desc.requestedById] : null);
       const base = {
         id: row.ticketid || row.ticket_id,
         ticket_id: row.ticketid || row.ticket_id,
@@ -313,7 +316,7 @@ router.get('/pending', async (req, res) => {
         subcity: desc.subCity || desc.subcity || desc.kebele || null,
         kebele: desc.subCity || desc.subcity || desc.kebele || null,
         full_address: desc.fullAddress || null,
-        documents: (docs && docs.length) ? docs.map(d => ({ id: d.documentid, filename: d.filename, filetype: d.filetype, path: d.filepath, uploadedAt: d.uploaddate })) : (desc.documents || []),
+        documents: desc.documents || [],
         status: row.status,
         priority: row.priority,
         created_at: row.submissiondate || row.created_at
@@ -324,7 +327,7 @@ router.get('/pending', async (req, res) => {
         base.requested_by_name = requester.first_name ? (requester.first_name + (requester.last_name ? (' ' + requester.last_name) : '')) : (requester.username || requester.email);
       }
       return base;
-    }));
+    });
     res.json({ success: true, requests: mapped, count: mapped.length });
   } catch (error) {
     console.error('Error fetching pending requests:', error);
@@ -343,8 +346,6 @@ router.get('/user/:userId', async (req, res) => {
     await tableReadyPromise;
     if (!dbTableVariant) return res.status(500).json({ success: false, error: 'No service request table found' });
     const { userId } = req.params;
-    console.log('=== BACKEND: Fetching tickets for user ===');
-    console.log('User ID:', userId);
 
     if (dbTableVariant === 'new') {
       const result = await pool.query(`
@@ -402,7 +403,6 @@ router.get('/user/:userId', async (req, res) => {
         updated_at: desc.updatedAt || r.created_at
       };
     }));
-    console.log('Query result:', mapped.length, 'tickets found');
     res.json({ success: true, tickets: mapped, count: mapped.length });
   } catch (error) {
     console.error('Error fetching user tickets:', error && error.stack ? error.stack : error);
@@ -497,16 +497,6 @@ router.post('/', async (req, res) => {
 
     if (!dbTableVariant) {
       return res.status(500).json({ success: false, error: 'No service request table found in database' });
-    }
-    // Debug: log incoming body to help diagnose missing-field issues
-    try { console.log('Incoming service-request body:', JSON.stringify(req.body)); } catch (e) { console.log('Incoming service-request body (raw):', req.body); }
-    // Extra targeted logging for tariff-change debugging
-    try {
-      console.log('Headers Authorization:', req.headers && req.headers.authorization);
-      console.log('Top-level fields: fullName=%s, phone=%s, fullAddress=%s', req.body.fullName, req.body.phone, req.body.fullAddress);
-      console.log('Details object:', JSON.stringify(req.body.details || req.body.tariffChange || {}));
-    } catch (e) {
-      // ignore logging errors
     }
     // Support both camelCase (from frontend) and snake_case
     const {
@@ -672,147 +662,142 @@ router.post('/', async (req, res) => {
 
     const created = result.rows[0];
 
-    // If this was a tariff-change request, attempt to persist a row into tariff_change_requests table
-    try {
-      const tariffDetails = req.body.details || req.body.tariffChange || null;
-      if ((serviceTypeValue === 'tariff-change' || serviceTypeValue === 'tariff_change') && tariffDetails) {
-        if (dbTableVariant === 'new') {
-          // service_requests uses numeric id
-          try {
-            await pool.query(
-              `INSERT INTO tariff_change_requests (service_request_id, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-              [created.id || null, created.ticket_id || created.ticketid || String(created.id || ''), created.created_by || created.createdBy || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
-            );
-          } catch (e) {
-            console.warn('Failed to insert into tariff_change_requests (new):', e && e.message ? e.message : e);
-          }
-        } else {
-          // legacy table: use ticketid
-          const ticket = created.ticketid || created.ticket_id || created.id;
-          try {
-            await pool.query(
-              `INSERT INTO tariff_change_requests (service_request_ticketid, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-              [ticket, ticket, created.userid || created.userID || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
-            );
-          } catch (e) {
-            console.warn('Failed to insert into tariff_change_requests (legacy):', e && e.message ? e.message : e);
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('tariff_change_requests persistence skipped due to error:', e && e.message ? e.message : e);
-    }
-
-    // If the request includes name-change details, persist into name_change_requests table
-    try {
-      const nameChange = req.body.nameChange || null;
-      if (nameChange) {
-        // Try to insert depending on whether DB uses new or legacy service request table
-        if (dbTableVariant === 'new') {
-          // service_requests uses numeric id
-          try {
-            await pool.query(
-              `INSERT INTO name_change_requests (service_request_id, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13, 'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-              [created.id, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
-            );
-          } catch (e) {
-            // If insert fails (table has legacy FK), fall back to ticketid insertion below
-            console.warn('Failed to insert name_change_requests with service_request_id:', e.message);
-            // continue to legacy attempt
-            if (created.ticketid) {
-              await pool.query(
-                `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-                [created.ticketid, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
-              );
-            }
-          }
-        } else {
-          // legacy: ServiceRequest uses ticketid (may be numeric or text)
-          const ticket = created.ticketid || created.ticket_id || created.id;
-          await pool.query(
-            `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-            [ticket, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
-          );
-        }
-      }
-    } catch (e) {
-      console.error('Failed to persist name_change_requests:', e && e.stack ? e.stack : e);
-      // don't fail the main request creation — log and continue
-    }
-
-    // If the request includes relocation details, persist into relocation_requests table
-    try {
-      const relocation = req.body.relocation || req.body.relocationDetails || null;
-      if (relocation) {
-        // Normalize values
-        const newSubcity = relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null;
-        const newHouse = relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null;
-        const newWoreda = relocation.newWoreda || relocation.new_woreda || null;
-        const nearby = relocation.nearbyLandmark || relocation.nearby_landmark || null;
-        const reason = relocation.reason || relocation.relocation_reason || null;
-        const supporting = JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []);
-        const docs = JSON.stringify(relocation.documents || []);
-        const statusVal = relocation.status || 'pending';
-
-        if (dbTableVariant === 'new') {
-          const serviceRequestId = created.id || null;
-          const ticketVal = created.ticketid || String(created.id || '') || null;
-          const userId = created.created_by || created.userid || created.userID || null;
-
-          await pool.query(
-            `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-            [serviceRequestId, ticketVal, userId, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
-          );
-        } else {
-          // legacy: service_request_id may be unknown; store ticket_id instead
-          const ticket = created.ticketid || created.ticket_id || created.id || null;
-          const userId = created.userid || created.userID || null;
-
-          await pool.query(
-            `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-            [null, ticket, userId, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
-          );
-        }
-      }
-    } catch (e) {
-      console.error('Failed to persist relocation_requests:', e && e.stack ? e.stack : e);
-      // continue without failing the main request
-    }
-
-    // Find supervisors responsible for this subCity (workZones array) so we can notify/route
-    let supervisorIds = [];
-    try {
-      const supQ = await pool.query(
-        `SELECT sp."userID" FROM public.supervisor_profiles sp WHERE $1 = ANY(sp."workZones")`,
-        [subCity]
-      );
-      supervisorIds = (supQ.rows || []).map(r => r.userID).filter(Boolean);
-    } catch (e) {
-      console.warn('Failed to query supervisors for subCity routing:', e && e.message ? e.message : e);
-    }
-
-    // Broadcast to any subscribed supervisor clients that a new request arrived.
-    try {
-      sse.broadcast('new-request', { request: created, supervisors: supervisorIds });
-      await sendNotification(null, 'supervisor', 'New Request', `New service request ${ticketIdValue} submitted.`, 'info');
-      if (createdByValue) {
-        await sendNotification(createdByValue, null, 'Request Submitted', `Your request ${ticketIdValue} has been submitted successfully.`, 'success');
-      }
-    } catch (ignore) {}
-
+    // ── Respond immediately to the client ──────────────────────────────────
+    // The ticket is created. Send the response now so the user doesn't wait
+    // for secondary inserts or notifications to finish.
     res.status(201).json({
       success: true,
       message: 'Service request created successfully',
       request: created,
-      supervisors: supervisorIds
+      supervisors: [] // supervisors resolved in background below
     });
+
+    // ── Background side-effects (fire-and-forget) ──────────────────────────
+    // These run AFTER the response is sent. Errors are logged but cannot
+    // affect the client since the response is already delivered.
+    (async () => {
+      // 1. Persist tariff-change sub-table row
+      try {
+        const tariffDetails = req.body.details || req.body.tariffChange || null;
+        if ((serviceTypeValue === 'tariff-change' || serviceTypeValue === 'tariff_change') && tariffDetails) {
+          if (dbTableVariant === 'new') {
+            try {
+              await pool.query(
+                `INSERT INTO tariff_change_requests (service_request_id, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [created.id || null, created.ticket_id || created.ticketid || String(created.id || ''), created.created_by || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
+              );
+            } catch (e) {
+              console.warn('Failed to insert into tariff_change_requests (new):', e && e.message ? e.message : e);
+            }
+          } else {
+            const ticket = created.ticketid || created.ticket_id || created.id;
+            try {
+              await pool.query(
+                `INSERT INTO tariff_change_requests (service_request_ticketid, ticket_id, user_id, current_tariff, requested_tariff, details, status, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [ticket, ticket, created.userid || created.userID || null, tariffDetails.currentTariff || tariffDetails.current_tariff || null, tariffDetails.requestedTariff || tariffDetails.requested_tariff || null, JSON.stringify(tariffDetails || {})]
+              );
+            } catch (e) {
+              console.warn('Failed to insert into tariff_change_requests (legacy):', e && e.message ? e.message : e);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('tariff_change_requests persistence skipped:', e && e.message ? e.message : e);
+      }
+
+      // 2. Persist name-change sub-table row
+      try {
+        const nameChange = req.body.nameChange || null;
+        if (nameChange) {
+          if (dbTableVariant === 'new') {
+            try {
+              await pool.query(
+                `INSERT INTO name_change_requests (service_request_id, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13, 'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [created.id, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+              );
+            } catch (e) {
+              console.warn('Failed to insert name_change_requests (new), trying legacy FK:', e.message);
+              if (created.ticketid) {
+                await pool.query(
+                  `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                  [created.ticketid, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+                );
+              }
+            }
+          } else {
+            const ticket = created.ticketid || created.ticket_id || created.id;
+            await pool.query(
+              `INSERT INTO name_change_requests (service_request_ticketid, scenario, old_customer_name, old_bp_number, old_phone, new_customer_name, new_bp_number, new_id_type, new_id_number, new_phone, new_email, documents, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13,'pending'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [ticket, nameChange.scenario || null, nameChange.oldCustomerName || null, nameChange.oldBpNumber || null, nameChange.oldPhone || null, nameChange.newCustomerName || null, nameChange.newBpNumber || null, nameChange.newIdType || null, nameChange.newIdNumber || null, nameChange.newPhone || null, nameChange.newEmail || null, JSON.stringify(nameChange.documents || []), nameChange.status || null]
+            );
+          }
+        }
+      } catch (e) {
+        console.error('Failed to persist name_change_requests:', e && e.stack ? e.stack : e);
+      }
+
+      // 3. Persist relocation sub-table row
+      try {
+        const relocation = req.body.relocation || req.body.relocationDetails || null;
+        if (relocation) {
+          const newSubcity = relocation.newSubcity || relocation.new_subcity || relocation.kifle_ketema || null;
+          const newHouse = relocation.newHousePlotNumber || relocation.new_house_plot_number || relocation.house_plot_number || null;
+          const newWoreda = relocation.newWoreda || relocation.new_woreda || null;
+          const nearby = relocation.nearbyLandmark || relocation.nearby_landmark || null;
+          const reason = relocation.reason || relocation.relocation_reason || null;
+          const supporting = JSON.stringify(relocation.supportingDocuments || relocation.supporting_documents || []);
+          const docs = JSON.stringify(relocation.documents || []);
+          const statusVal = relocation.status || 'pending';
+
+          if (dbTableVariant === 'new') {
+            await pool.query(
+              `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [created.id || null, created.ticketid || String(created.id || '') || null, created.created_by || created.userid || null, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
+            );
+          } else {
+            const ticket = created.ticketid || created.ticket_id || created.id || null;
+            await pool.query(
+              `INSERT INTO relocation_requests (service_request_id, ticket_id, user_id, new_subcity, new_house_plot_number, new_woreda, nearby_landmark, relocation_reason, supporting_documents, documents, status, created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              [null, ticket, created.userid || created.userID || null, newSubcity, newHouse, newWoreda, nearby, reason, supporting, docs, statusVal]
+            );
+          }
+        }
+      } catch (e) {
+        console.error('Failed to persist relocation_requests:', e && e.stack ? e.stack : e);
+      }
+
+      // 4. Supervisor lookup + notifications
+      try {
+        let supervisorIds = [];
+        try {
+          const supQ = await pool.query(
+            `SELECT sp."userID" FROM public.supervisor_profiles sp WHERE $1 = ANY(sp."workZones")`,
+            [subCity]
+          );
+          supervisorIds = (supQ.rows || []).map(r => r.userID).filter(Boolean);
+        } catch (e) {
+          console.warn('Failed to query supervisors for subCity routing:', e && e.message ? e.message : e);
+        }
+
+        sse.broadcast('new-request', { request: created, supervisors: supervisorIds });
+
+        await Promise.allSettled([
+          sendNotification(null, 'supervisor', 'New Request', `New service request ${ticketIdValue} submitted.`, 'info'),
+          createdByValue
+            ? sendNotification(createdByValue, null, 'Request Submitted', `Your request ${ticketIdValue} has been submitted successfully.`, 'success')
+            : Promise.resolve()
+        ]);
+      } catch (e) {
+        console.error('Background notification error:', e && e.message ? e.message : e);
+      }
+    })().catch(e => console.error('Unhandled background error in POST /service-requests:', e));
   } catch (error) {
     console.error('Error creating service request:', error && error.stack ? error.stack : error);
     res.status(500).json({
@@ -847,13 +832,18 @@ router.patch('/:id', async (req, res) => {
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
       
       const updatedReq = result.rows[0];
+      // Respond immediately, then fire notifications in background
+      res.json({ success: true, message: 'Service request updated successfully', request: updatedReq });
+      // Background side-effects
       if (status === 'completed') {
-        if (updatedReq.created_by) await sendNotification(updatedReq.created_by, null, 'Request Completed', `Your request ${updatedReq.ticket_id} has been completed.`, 'success');
+        if (updatedReq.created_by) sendNotification(updatedReq.created_by, null, 'Request Completed', `Your request ${updatedReq.ticket_id} has been completed.`, 'success').catch(console.error);
       } else if (assigned_to && status === 'assigned') {
-        await sendNotification(assigned_to, null, 'New Task Assigned', `You have been assigned to task ${updatedReq.ticket_id}.`, 'info');
-        if (updatedReq.created_by) await sendNotification(updatedReq.created_by, null, 'Technician Assigned', `A technician has been assigned to your request ${updatedReq.ticket_id}.`, 'info');
+        Promise.allSettled([
+          sendNotification(assigned_to, null, 'New Task Assigned', `You have been assigned to task ${updatedReq.ticket_id}.`, 'info'),
+          updatedReq.created_by ? sendNotification(updatedReq.created_by, null, 'Technician Assigned', `A technician has been assigned to your request ${updatedReq.ticket_id}.`, 'info') : Promise.resolve()
+        ]).catch(console.error);
       }
-      return res.json({ success: true, message: 'Service request updated successfully', request: result.rows[0] });
+      return;
     }
 
     // legacy: update ServiceRequest (ticketID)
@@ -913,26 +903,30 @@ router.post('/:id/approve', async (req, res) => {
       if (result.rows.length === 0) return res.status(404).json({ success: false, error: 'Service request not found' });
       const approved = result.rows[0];
 
-      // Create a pending payment record tied to this service request so it appears in the payments sidebar
-      try {
-        const tx_ref = `SR-${approved.id}-${Date.now()}`;
-        // Prefer an explicit invoice amount on the service request when creating the initial payment
-        const amt = approved.invoice_amount || approved.total_amount || 0;
-        const ins = await pool.query(`
-          INSERT INTO payments (service_request_id, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
-          VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
-        `, [approved.id, amt, 'ETB', 'Chapa', amt, tx_ref]);
-        const payment = ins.rows[0];
-        try { sse.broadcast('payment-created', payment); } catch (ignore) {}
-      } catch (e) {
-        console.error('Failed to create initial payment after approval:', e && e.stack ? e.stack : e);
-      }
+      // Respond to client immediately, then do side-effects in background
+      res.json({ success: true, message: 'Service request approved', request: approved });
 
-      if (approved.created_by) {
-        await sendNotification(approved.created_by, null, 'Request Approved', `Your request ${approved.ticket_id} has been approved. Payment required.`, 'success');
-      }
+      // Background: create payment record + notify
+      (async () => {
+        // Create a pending payment record
+        try {
+          const tx_ref = `SR-${approved.id}-${Date.now()}`;
+          const amt = approved.invoice_amount || approved.total_amount || 0;
+          const ins = await pool.query(`
+            INSERT INTO payments (service_request_id, amount, currency, payment_method, total_amount, status, transaction_reference, created_at, updated_at)
+            VALUES ($1,$2,$3,$4,$5,'pending',$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING *
+          `, [approved.id, amt, 'ETB', 'Chapa', amt, tx_ref]);
+          try { sse.broadcast('payment-created', ins.rows[0]); } catch (ignore) {}
+        } catch (e) {
+          console.error('Failed to create initial payment after approval:', e && e.stack ? e.stack : e);
+        }
+        // Notify customer
+        if (approved.created_by) {
+          sendNotification(approved.created_by, null, 'Request Approved', `Your request ${approved.ticket_id} has been approved. Payment required.`, 'success').catch(console.error);
+        }
+      })().catch(console.error);
 
-      return res.json({ success: true, message: 'Service request approved', request: approved });
+      return;
     }
 
     // legacy: merge supervisor_notes into description and set status

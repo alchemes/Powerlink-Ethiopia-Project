@@ -149,34 +149,24 @@ router.post('/service-documents', upload.fields([
             });
         }
 
-        // Persist document metadata into Document table when available
-        try {
-            const requestIdInt = ticketId && !isNaN(parseInt(ticketId, 10)) ? parseInt(ticketId, 10) : null;
-            for (const doc of documents) {
-                const filepath = doc.path; // /uploads/<ticketId>/<filename>
-                const filename = doc.storedName || doc.originalName;
-                const filetype = doc.type || '';
-
-                const insertRes = await pool.query(
-                    'INSERT INTO "Document" (filename, filetype, filepath, requestid) VALUES ($1, $2, $3, $4) RETURNING documentid',
-                    [filename, filetype, filepath, requestIdInt]
-                );
-
-                if (insertRes && insertRes.rows && insertRes.rows[0]) {
-                    doc.documentId = insertRes.rows[0].documentid;
-                }
-            }
-        } catch (dbErr) {
-            console.error('Error saving document metadata to Document table:', dbErr && dbErr.stack ? dbErr.stack : dbErr);
-            // proceed — uploads succeeded, but DB metadata failed; return upload response with a note
-        }
-
+        // Respond immediately — files are on disk, client can continue
         res.json({
             success: true,
             message: 'Files uploaded successfully',
             documents: documents,
             ticketId: ticketId
         });
+
+        // Persist document metadata into Document table in the background (non-critical)
+        const requestIdInt = ticketId && !isNaN(parseInt(ticketId, 10)) ? parseInt(ticketId, 10) : null;
+        Promise.all(
+            documents.map(doc =>
+                pool.query(
+                    'INSERT INTO "Document" (filename, filetype, filepath, requestid) VALUES ($1, $2, $3, $4) RETURNING documentid',
+                    [doc.storedName || doc.originalName, doc.type || '', doc.path, requestIdInt]
+                ).catch(e => console.error('Error saving doc metadata:', e.message))
+            )
+        ).catch(e => console.error('Error in batch document metadata insert:', e.message));
     } catch (error) {
         console.error('Error uploading files:', error);
         res.status(500).json({

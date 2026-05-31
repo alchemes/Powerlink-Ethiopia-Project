@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, AlertCircle, Send } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const NewConnection = () => {
   const navigate = useNavigate();
@@ -182,6 +183,7 @@ const NewConnection = () => {
 
   return (
     <div className="max-w-3xl mx-auto bg-white rounded-xl shadow p-6">
+      {submitting && <SpinLoader message="Uploading documents & submitting your request..." />}
       <h1 className="text-2xl font-bold mb-4">New Electricity Connection</h1>
       
       {loading ? (

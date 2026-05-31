@@ -16,12 +16,14 @@ import {
     Eye
 } from 'lucide-react';
 import API_BASE_URL from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const TaskList = () => {
     const [selectedTask, setSelectedTask] = useState(null);
     const [taskStatus, setTaskStatus] = useState('');
     const [tasks, setTasks] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [updating, setUpdating] = useState(false);
 
     const fetchTasks = async () => {
         try {
@@ -92,6 +94,7 @@ const TaskList = () => {
         if (lower.includes('completed')) dbStatus = 'completed';
         else if (lower.includes('cannot complete')) dbStatus = 'rejected';
 
+        setUpdating(true);
         try {
             const res = await fetch(`${API_BASE_URL}/api/service-requests/${task.realId}`, {
                 method: 'PATCH',
@@ -126,6 +129,8 @@ const TaskList = () => {
         } catch (error) {
             console.error('Error updating status:', error);
             alert('Network error while updating status');
+        } finally {
+            setUpdating(false);
         }
     };
 
@@ -161,7 +166,8 @@ const TaskList = () => {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 p-6">
+        <div className="min-h-screen bg-gray-50 p-6 relative">
+            {updating && <SpinLoader message="Updating task status..." />}
             <div className="max-w-6xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">

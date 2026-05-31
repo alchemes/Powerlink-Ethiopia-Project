@@ -81,35 +81,19 @@ const Ticket = () => {
 
     const fetchTickets = async () => {
         try {
-            // Get user from localStorage
             const user = JSON.parse(localStorage.getItem('user') || 'null');
             const userId = user?.id || user?.userID || user?.ID;
 
-            console.log('=== TICKET FETCH DEBUG ===');
-            console.log('User from localStorage:', user);
-            console.log('User ID:', userId);
-
             if (!userId) {
-                console.log('No user ID found, showing default tickets');
-                // If no user, just show default tickets
                 setTickets(defaultTickets);
                 return;
             }
 
-            // Fetch user-specific service requests from backend
             const url = API_ENDPOINTS.serviceRequests.byUser(userId);
-            console.log('Fetching from URL:', url);
-
             const response = await fetch(url);
             const data = await response.json();
 
-            console.log('API Response:', data);
-            console.log('Tickets count:', data.tickets?.length || 0);
-
             if (data.success && data.tickets && data.tickets.length > 0) {
-                console.log('Processing tickets:', data.tickets);
-
-                // Format the tickets for display
                 const userTickets = data.tickets.map(ticket => ({
                     id: ticket.ticket_id,
                     title: formatServiceType(ticket.service_type) + ' Request',
@@ -124,32 +108,30 @@ const Ticket = () => {
                     updates: generateUpdates(ticket)
                 }));
 
-                console.log('Formatted tickets:', userTickets);
                 setTickets(userTickets);
 
-                // fetch payment status for each ticket and store in map
+                // Batch-fetch payment status for all tickets in parallel
                 try {
                     const statusMap = {};
-                    await Promise.all(data.tickets.map(async (request) => {
-                        try {
+                    const paymentResults = await Promise.allSettled(
+                        data.tickets.map(request => {
                             const id = request.id || request.ticket_id;
-                            const res = await fetch(`${API_BASE_URL}/api/payments/by-ticket/${encodeURIComponent(id)}`);
-                            const pd = await res.json();
-                            statusMap[id] = pd && pd.success && pd.payment ? (pd.payment.status || 'pending') : 'unpaid';
-                        } catch (e) {
-                            // ignore per-ticket failures
-                        }
-                    }));
+                            return fetch(`${API_BASE_URL}/api/payments/by-ticket/${encodeURIComponent(id)}`)
+                                .then(r => r.json())
+                                .then(pd => ({ id, status: pd?.success && pd?.payment ? (pd.payment.status || 'pending') : 'unpaid' }))
+                                .catch(() => ({ id, status: 'unpaid' }));
+                        })
+                    );
+                    paymentResults.forEach(r => {
+                        if (r.status === 'fulfilled') statusMap[r.value.id] = r.value.status;
+                    });
                     setPaymentsStatus(statusMap);
                 } catch (e) { console.error('Failed to fetch payment statuses', e); }
             } else {
-                console.log('No tickets found for this user');
-                // No tickets found for this user
                 setTickets([]);
             }
         } catch (error) {
             console.error('Error fetching tickets:', error);
-            // Show empty state on error
             setTickets([]);
         }
     };

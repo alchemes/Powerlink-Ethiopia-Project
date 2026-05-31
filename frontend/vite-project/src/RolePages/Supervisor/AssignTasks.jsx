@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { API_ENDPOINTS } from '../../config/api';
 import { useOutletContext } from 'react-router-dom';
 import { Plus, Edit, Trash2, CheckCircle, Clock, AlertCircle } from 'lucide-react';
+import SpinLoader from '../../components/SpinLoader';
 
 const AssignTasks = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
@@ -19,6 +20,7 @@ const AssignTasks = () => {
         description: ''
     });
     const [fullTechniciansList, setFullTechniciansList] = useState([]);
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -92,6 +94,7 @@ const AssignTasks = () => {
         e.preventDefault();
         
         if (editingId) {
+            setSaving(true);
             try {
                 // Find technician ID
                 const selectedTech = fullTechniciansList.find(t => 
@@ -124,6 +127,8 @@ const AssignTasks = () => {
                 console.error('Assignment error:', err);
                 alert(`Failed to assign: ${err.message}`);
                 return;
+            } finally {
+                setSaving(false);
             }
         }
         setShowForm(false);
@@ -163,6 +168,7 @@ const AssignTasks = () => {
 
     return (
         <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'}`}>
+            {saving && <SpinLoader message="Assigning technician..." />}
             {/* Header */}
             <div className="mb-8">
                 <h1 className={`text-3xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'} mb-2`}>

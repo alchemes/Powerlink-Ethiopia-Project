@@ -16,12 +16,14 @@ import {
     X
 } from 'lucide-react';
 import API_BASE_URL from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const StaffRegister = () => {
     const { darkMode } = useOutletContext();
     const [step, setStep] = useState(1);
     const [staffType, setStaffType] = useState('technician');
     const [submitted, setSubmitted] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
 
     const [formData, setFormData] = useState({
         // Personal Information
@@ -92,6 +94,7 @@ const StaffRegister = () => {
             employeeId: employeeId
         };
 
+        setSubmitting(true);
         try {
             const endpoint = staffType === 'technician' ? `${API_BASE_URL}/api/users/create-technician` : `${API_BASE_URL}/api/users/create-supervisor`;
             const res = await fetch(endpoint, {
@@ -121,6 +124,8 @@ const StaffRegister = () => {
         } catch (err) {
             console.error('Registration error:', err);
             alert('Failed to register staff: ' + (err.message || err));
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -197,7 +202,8 @@ const StaffRegister = () => {
     }
 
     return (
-        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-4 md:p-6`}>
+        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-4 md:p-6 relative`}>
+            {submitting && <SpinLoader message="Registering staff member..." />}
             <div className="max-w-2xl mx-auto">
                 {/* Header */}
                 <div className="mb-8 text-center">

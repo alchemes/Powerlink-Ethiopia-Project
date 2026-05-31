@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, AlertCircle, Send, Wrench, Info } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const MeterSeparation = () => {
   const navigate = useNavigate();
@@ -204,6 +205,7 @@ const MeterSeparation = () => {
 
   return (
     <div className="max-w-4xl mx-auto bg-white rounded-xl shadow p-6">
+      {submitting && <SpinLoader message="Uploading documents & submitting request..." />}
       <div className="flex items-center gap-3 mb-6">
         <div className="p-3 bg-orange-100 rounded-xl">
           <Wrench className="text-orange-600" size={28} />

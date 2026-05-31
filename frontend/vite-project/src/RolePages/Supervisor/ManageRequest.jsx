@@ -21,6 +21,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { API_ENDPOINTS } from '../../config/api';
 import API_BASE_URL from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const ManageRequest = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
@@ -32,6 +33,7 @@ const ManageRequest = () => {
     const [loading, setLoading] = useState(true);
     const [filterServiceType, setFilterServiceType] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
+    const [processingAction, setProcessingAction] = useState(false);
 
     // Fetch service requests from backend
     useEffect(() => {
@@ -69,7 +71,8 @@ const ManageRequest = () => {
 
     const fetchRequests = async () => {
         try {
-            setLoading(true);
+            // Only show loader if we have no requests yet
+            setLoading(requests.length === 0);
             const response = await fetch(API_ENDPOINTS.serviceRequests.base);
             const data = await response.json();
 
@@ -165,6 +168,7 @@ const ManageRequest = () => {
     ];
 
     const handleOutageAction = async (action, requestId) => {
+        setProcessingAction(true);
         try {
             const endpoint = action === 'approve' 
                 ? API_ENDPOINTS.serviceRequests.approve(requestId)
@@ -190,6 +194,8 @@ const ManageRequest = () => {
         } catch (error) {
             console.error(`Error trying to ${action} outage:`, error);
             alert(`Error: Could not ${action} outage report.`);
+        } finally {
+            setProcessingAction(false);
         }
     };
 
@@ -209,6 +215,7 @@ const ManageRequest = () => {
 
         // perform API assignment
         (async () => {
+            setProcessingAction(true);
             try {
                 const user = JSON.parse(localStorage.getItem('user') || '{}');
                 const currentUserId = user && (user.userID || user.id || user.ID);
@@ -233,6 +240,8 @@ const ManageRequest = () => {
             } catch (err) {
                 console.error('Assignment error:', err);
                 alert('Failed to assign technician: ' + (err.message || err));
+            } finally {
+                setProcessingAction(false);
             }
         })();
     };
@@ -251,7 +260,8 @@ const ManageRequest = () => {
     };
 
     return (
-        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6`}>
+        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6 relative`}>
+            {processingAction && <SpinLoader message="Processing your request..." />}
             <div className="max-w-6xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">

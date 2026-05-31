@@ -24,7 +24,7 @@ const SupervisorDashboard = () => {
 
     const fetchPendingRequests = async () => {
         try {
-            setLoading(true);
+            setLoading(pendingRequests.length === 0);
             const response = await fetch(API_ENDPOINTS.serviceRequests.pending);
             const data = await response.json();
 

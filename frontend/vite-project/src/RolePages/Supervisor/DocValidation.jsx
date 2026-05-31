@@ -16,6 +16,7 @@ import {
     Printer
 } from 'lucide-react';
 import API_BASE_URL, { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const DocValidation = () => {
     const { darkMode } = useOutletContext() || { darkMode: true };
@@ -35,6 +36,7 @@ const DocValidation = () => {
     const [showUnapproveModal, setShowUnapproveModal] = useState(false);
     const [unapproveReason, setUnapproveReason] = useState('');
     const [docToUnapprove, setDocToUnapprove] = useState(null);
+    const [processing, setProcessing] = useState(false);
 
     useEffect(() => {
         fetchDocuments();
@@ -138,6 +140,7 @@ const DocValidation = () => {
     };
 
     const handleApprove = async (docId) => {
+        setProcessing(true);
         try {
             // Find the document and its associated request
             const doc = documents.find(d => d.id === docId);
@@ -185,6 +188,8 @@ const DocValidation = () => {
         } catch (error) {
             console.error('Error approving document:', error && error.stack ? error.stack : error);
             alert(`Failed to approve document: ${error && error.message ? error.message : String(error)}`);
+        } finally {
+            setProcessing(false);
         }
     };
 
@@ -236,6 +241,7 @@ const DocValidation = () => {
     };
 
     const handleUnapprove = async (docId, reason = 'Document unapproved and sent back for review') => {
+        setProcessing(true);
         try {
             const doc = documents.find(d => d.id === docId);
             if (!doc) return;
@@ -264,6 +270,8 @@ const DocValidation = () => {
         } catch (error) {
             console.error('Error unapproving document:', error && error.stack ? error.stack : error);
             alert(`Failed to unapprove document: ${error && error.message ? error.message : String(error)}`);
+        } finally {
+            setProcessing(false);
         }
     };
 
@@ -297,6 +305,7 @@ const DocValidation = () => {
             return;
         }
 
+        setProcessing(true);
         try {
             // Find the document and its associated request
             const doc = documents.find(d => d.id === docToReject);
@@ -354,6 +363,8 @@ const DocValidation = () => {
         } catch (error) {
             console.error('Error rejecting document:', error && error.stack ? error.stack : error);
             alert(`Failed to reject document: ${error && error.message ? error.message : String(error)}`);
+        } finally {
+            setProcessing(false);
         }
     };
 
@@ -456,7 +467,8 @@ const DocValidation = () => {
     };
 
     return (
-        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6`}>
+        <div className={`min-h-screen ${darkMode ? 'bg-[#141b2d]' : 'bg-gray-50'} p-6 relative`}>
+            {processing && <SpinLoader message="Processing your request..." />}
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">

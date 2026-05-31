@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, AlertCircle, Send } from 'lucide-react';
 import { API_ENDPOINTS } from '../../config/api';
+import SpinLoader from '../../components/SpinLoader';
 
 const Relocation = ({ initialFormData = {} }) => {
   const navigate = useNavigate();
@@ -117,6 +118,7 @@ const Relocation = ({ initialFormData = {} }) => {
 
   return (
     <div className="space-y-4">
+      {submitting && <SpinLoader message="Uploading documents & submitting relocation request..." />}
       <div className="bg-gray-50 p-4 rounded">
         <h3 className="text-lg font-bold mb-2">Moving an Existing Electricity Connection</h3>
         <p className="text-sm">This means transferring your electricity service/account from one address to another — like when you move house. Your meter moves to the new location and the service drop wire is reconnected.</p>
