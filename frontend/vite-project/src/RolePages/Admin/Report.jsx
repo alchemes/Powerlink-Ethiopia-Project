@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import {
     BarChart3,
@@ -19,57 +19,141 @@ const Report = () => {
     const { darkMode } = useOutletContext();
     const [selectedReport, setSelectedReport] = useState('outage');
     const [timeRange, setTimeRange] = useState('monthly');
+    const [reportData, setReportData] = useState(null);
+    const [loading, setLoading] = useState(true);
 
-    // Report data
-    const reportData = {
-        outage: {
-            title: 'Outage Patterns Report',
-            metrics: [
-                { label: 'Total Outages', value: '1,234', change: '+12%', trend: 'up' },
-                { label: 'Avg. Response Time', value: '1.8 hrs', change: '-15%', trend: 'down' },
-                { label: 'Resolution Rate', value: '96.7%', change: '+3%', trend: 'up' },
-                { label: 'Affected Customers', value: '5,678', change: '+8%', trend: 'up' }
-            ],
-            chartData: [
-                { area: 'Bole', outages: 156, resolved: 145 },
-                { area: 'Megenagna', outages: 98, resolved: 92 },
-                { area: 'Kirkos', outages: 134, resolved: 128 },
-                { area: 'Gurd Shola', outages: 87, resolved: 80 },
-                { area: 'Addis Central', outages: 112, resolved: 108 }
-            ]
-        },
-        usage: {
-            title: 'System Usage Report',
-            metrics: [
-                { label: 'Active Users', value: '12,345', change: '+18%', trend: 'up' },
-                { label: 'Service Requests', value: '876', change: '+22%', trend: 'up' },
-                { label: 'Avg. Session Time', value: '8.5 min', change: '+5%', trend: 'up' },
-                { label: 'Mobile Usage', value: '68%', change: '+12%', trend: 'up' }
-            ],
-            chartData: [
-                { month: 'Jan', users: 10500, requests: 720 },
-                { month: 'Feb', users: 11200, requests: 780 },
-                { month: 'Mar', users: 11800, requests: 810 },
-                { month: 'Apr', users: 12345, requests: 876 }
-            ]
-        },
-        service: {
-            title: 'Service Delivery Report',
-            metrics: [
-                { label: 'Completed Tasks', value: '2,345', change: '+25%', trend: 'up' },
-                { label: 'Technician Efficiency', value: '92.3%', change: '+7%', trend: 'up' },
-                { label: 'Customer Satisfaction', value: '4.8/5', change: '+0.3', trend: 'up' },
-                { label: 'On-time Delivery', value: '94.5%', change: '+4%', trend: 'up' }
-            ],
-            chartData: [
-                { technician: 'Tech-023', tasks: 56, rating: 4.9 },
-                { technician: 'Tech-045', tasks: 48, rating: 4.7 },
-                { technician: 'Tech-012', tasks: 52, rating: 4.8 },
-                { technician: 'Tech-067', tasks: 44, rating: 4.6 },
-                { technician: 'Tech-089', tasks: 51, rating: 4.9 }
-            ]
+    useEffect(() => {
+        async function fetchReportData() {
+            setLoading(true);
+            try {
+                const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+                const [uRes, sRes, oRes] = await Promise.all([
+                    fetch(`${API_BASE}/api/users`),
+                    fetch(`${API_BASE}/api/service-requests`),
+                    fetch(`${API_BASE}/api/outages`)
+                ]);
+                
+                const uJson = await uRes.json().catch(() => ({}));
+                const sJson = await sRes.json().catch(() => ({}));
+                const oJson = await oRes.json().catch(() => ({}));
+                
+                const usersList = Array.isArray(uJson.users) ? uJson.users : (uJson.users || uJson || []);
+                const requestsList = Array.isArray(sJson.requests) ? sJson.requests : (sJson.requests || sJson || []);
+                const outagesList = Array.isArray(oJson.outages) ? oJson.outages : (oJson.outages || oJson || []);
+                
+                // Construct reports
+                
+                // Outages Report
+                const outageRequests = requestsList.filter(r => (r.service_type || '').toLowerCase() === 'outage');
+                const allOutages = [...outageRequests, ...outagesList];
+                const resolvedOutages = allOutages.filter(o => (o.status || '').toLowerCase().includes('completed') || (o.status || '').toLowerCase().includes('resolved'));
+                const resolutionRate = allOutages.length > 0 ? ((resolvedOutages.length / allOutages.length) * 100).toFixed(1) : '100';
+                
+                // Group by Area
+                const areaCounts = {};
+                allOutages.forEach(o => {
+                    const area = o.sub_city || o.city || 'Unknown Area';
+                    if (!areaCounts[area]) areaCounts[area] = { area, outages: 0, resolved: 0 };
+                    areaCounts[area].outages += 1;
+                    if ((o.status || '').toLowerCase().includes('completed') || (o.status || '').toLowerCase().includes('resolved')) {
+                        areaCounts[area].resolved += 1;
+                    }
+                });
+                
+                // Usage Report
+                const customers = usersList.filter(u => u.role === 'customer' || u.role === 'business');
+                
+                // Group by role
+                const roleChartData = [];
+                const roleGroup = {};
+                usersList.forEach(u => {
+                    const r = (u.role || 'customer').charAt(0).toUpperCase() + (u.role || 'customer').slice(1);
+                    roleGroup[r] = (roleGroup[r] || 0) + 1;
+                });
+                Object.keys(roleGroup).forEach(k => {
+                    roleChartData.push({ role: k, users: roleGroup[k] });
+                });
+                
+                // Service Delivery
+                const completedTasks = requestsList.filter(r => (r.status || '').toLowerCase().includes('completed') || (r.status || '').toLowerCase().includes('resolved'));
+                const assignedTasks = requestsList.filter(r => r.assigned_to);
+                const techEfficiency = assignedTasks.length > 0 ? ((completedTasks.length / assignedTasks.length) * 100).toFixed(1) : '100';
+                
+                const techGroup = {};
+                assignedTasks.forEach(r => {
+                    const t = r.assigned_to;
+                    if (!techGroup[t]) techGroup[t] = { technician: `Tech ID: ${t}`, tasks: 0, completed: 0 };
+                    techGroup[t].tasks += 1;
+                    if ((r.status || '').toLowerCase().includes('completed')) techGroup[t].completed += 1;
+                });
+
+                // Quick Stats Calculations
+                const activeOutagesCount = allOutages.length - resolvedOutages.length;
+                const criticalOutages = allOutages.filter(o => 
+                    !((o.status || '').toLowerCase().includes('completed') || (o.status || '').toLowerCase().includes('resolved')) && 
+                    ((o.urgency || '').toLowerCase() === 'high' || (o.urgency || '').toLowerCase() === 'critical')
+                ).length;
+                
+                const technicians = usersList.filter(u => u.role === 'technician');
+                const totalTechnicians = technicians.length;
+                // Count unique technicians currently assigned to active tasks
+                const activeAssignedTechs = new Set(
+                    assignedTasks
+                        .filter(r => !((r.status || '').toLowerCase().includes('completed') || (r.status || '').toLowerCase().includes('resolved')))
+                        .map(r => r.assigned_to)
+                ).size;
+
+                const generatedReport = {
+                    outage: {
+                        title: 'Outage Patterns Report',
+                        metrics: [
+                            { label: 'Total Outages', value: allOutages.length.toString(), change: '', trend: 'up' },
+                            { label: 'Resolved Outages', value: resolvedOutages.length.toString(), change: '', trend: 'down' },
+                            { label: 'Resolution Rate', value: `${resolutionRate}%`, change: '', trend: 'up' },
+                            { label: 'Active Outages', value: (allOutages.length - resolvedOutages.length).toString(), change: '', trend: 'down' }
+                        ],
+                        chartData: Object.values(areaCounts).length > 0 ? Object.values(areaCounts) : [{ area: 'None', outages: 0, resolved: 0 }]
+                    },
+                    usage: {
+                        title: 'System Usage Report',
+                        metrics: [
+                            { label: 'Total Users', value: usersList.length.toString(), change: '', trend: 'up' },
+                            { label: 'Active Customers', value: customers.length.toString(), change: '', trend: 'up' },
+                            { label: 'Service Requests', value: requestsList.length.toString(), change: '', trend: 'up' },
+                            { label: 'Admin/Staff', value: (usersList.length - customers.length).toString(), change: '', trend: 'up' }
+                        ],
+                        chartData: roleChartData.length > 0 ? roleChartData : [{ role: 'Customer', users: 0 }]
+                    },
+                    service: {
+                        title: 'Service Delivery Report',
+                        metrics: [
+                            { label: 'Total Service Requests', value: requestsList.length.toString(), change: '', trend: 'up' },
+                            { label: 'Completed Tasks', value: completedTasks.length.toString(), change: '', trend: 'up' },
+                            { label: 'Assigned Tasks', value: assignedTasks.length.toString(), change: '', trend: 'up' },
+                            { label: 'Technician Efficiency', value: `${techEfficiency}%`, change: '', trend: 'up' }
+                        ],
+                        chartData: Object.values(techGroup).length > 0 ? Object.values(techGroup) : [{ technician: 'None', tasks: 0, completed: 0 }]
+                    },
+                    quickStats: {
+                        activeOutages: activeOutagesCount,
+                        criticalOutages: criticalOutages,
+                        standardOutages: activeOutagesCount - criticalOutages,
+                        totalTechnicians: totalTechnicians,
+                        activeTechnicians: activeAssignedTechs,
+                        efficiencyRate: techEfficiency
+                    }
+                };
+
+                setReportData(generatedReport);
+            } catch(e) {
+                console.error("Failed to load reports", e);
+            } finally {
+                setLoading(false);
+            }
         }
-    };
+        
+        fetchReportData();
+    }, []);
 
     const reports = [
         { id: 'outage', icon: <AlertTriangle />, label: 'Outage Patterns' },
@@ -85,6 +169,15 @@ const Report = () => {
         { id: 'monthly', label: 'Monthly' },
         { id: 'quarterly', label: 'Quarterly' }
     ];
+
+    if (loading || !reportData) {
+        return (
+            <div className="min-h-screen p-6 flex flex-col items-center justify-center">
+                <div className={`w-16 h-16 border-4 border-t-4 ${darkMode ? 'border-gray-700 border-t-cyan-400' : 'border-blue-200 border-t-blue-600'} rounded-full animate-spin mb-4`}></div>
+                <div className={`text-lg font-bold ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Loading Real-time Reports...</div>
+            </div>
+        );
+    }
 
     const currentReport = reportData[selectedReport] || reportData.outage;
 
@@ -265,10 +358,10 @@ const Report = () => {
                             <AlertTriangle className={`${darkMode ? 'text-red-400' : 'text-red-600'} mr-3`} />
                             <div>
                                 <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Current Outages</div>
-                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>23 Active</div>
+                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>{reportData.quickStats.activeOutages} Active</div>
                             </div>
                         </div>
-                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>5 critical, 18 standard</div>
+                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>{reportData.quickStats.criticalOutages} critical, {reportData.quickStats.standardOutages} standard</div>
                     </div>
 
                     <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-md'} p-6 rounded-xl border`}>
@@ -276,21 +369,21 @@ const Report = () => {
                             <Users className={`${darkMode ? 'text-cyan-400' : 'text-blue-600'} mr-3`} />
                             <div>
                                 <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Active Technicians</div>
-                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>45/50</div>
+                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>{reportData.quickStats.activeTechnicians}/{reportData.quickStats.totalTechnicians}</div>
                             </div>
                         </div>
-                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>90% availability rate</div>
+                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Currently working on tickets</div>
                     </div>
 
                     <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-md'} p-6 rounded-xl border`}>
                         <div className="flex items-center mb-4">
                             <TrendingUp className={`${darkMode ? 'text-green-400' : 'text-green-600'} mr-3`} />
                             <div>
-                                <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Satisfaction Rate</div>
-                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>96.2%</div>
+                                <div className={`font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Overall Task Efficiency</div>
+                                <div className={`text-2xl font-bold ${darkMode ? 'text-white' : 'text-gray-900'}`}>{reportData.quickStats.efficiencyRate}%</div>
                             </div>
                         </div>
-                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>+2.1% from last month</div>
+                        <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>Based on completed assignments</div>
                     </div>
                 </div>
             </div>

@@ -41,16 +41,47 @@ const Registration = () => {
         const newErrors = {};
         
         // BP Number is only required if user said they have one
-        if (hasBPNumber && !formData.bpNumber) newErrors.bpNumber = 'BP Number required';
+        if (hasBPNumber) {
+            if (!formData.bpNumber) {
+                newErrors.bpNumber = 'BP Number required';
+            } else if (!/^[a-zA-Z0-9]{5,20}$/.test(formData.bpNumber)) {
+                newErrors.bpNumber = 'BP Number must be 5-20 alphanumeric characters';
+            }
+        }
         
-        if (!formData.firstName) newErrors.firstName = 'First name required';
-        if (!formData.lastName) newErrors.lastName = 'Last name required';
-        if (!formData.email) newErrors.email = 'Email required';
-        else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Invalid email format';
-        if (!formData.phone) newErrors.phone = 'Phone number required';
-        if (!formData.password) newErrors.password = 'Password required';
-        else if (formData.password.length < 8) newErrors.password = 'Minimum 8 characters required';
-        if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords must match';
+        if (!formData.firstName) {
+            newErrors.firstName = 'First name required';
+        } else if (!/^[A-Za-z\s]{2,30}$/.test(formData.firstName)) {
+            newErrors.firstName = 'First name must contain only letters (2-30 chars)';
+        }
+
+        if (!formData.lastName) {
+            newErrors.lastName = 'Last name required';
+        } else if (!/^[A-Za-z\s]{2,30}$/.test(formData.lastName)) {
+            newErrors.lastName = 'Last name must contain only letters (2-30 chars)';
+        }
+
+        if (!formData.email) {
+            newErrors.email = 'Email required';
+        } else if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(formData.email)) {
+            newErrors.email = 'Invalid email format';
+        }
+
+        if (!formData.phone) {
+            newErrors.phone = 'Phone number required';
+        } else if (!/^(?:\+251|0)[97]\d{8}$/.test(formData.phone)) {
+            newErrors.phone = 'Invalid Ethiopian phone format (+2519... or 09...)';
+        }
+
+        if (!formData.password) {
+            newErrors.password = 'Password required';
+        } else if (formData.password.length < 8) {
+            newErrors.password = 'Minimum 8 characters required';
+        }
+
+        if (formData.password !== formData.confirmPassword) {
+            newErrors.confirmPassword = 'Passwords must match';
+        }
 
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
@@ -62,6 +93,13 @@ const Registration = () => {
         if (!formData.subCity) newErrors.subCity = 'Sub-city required';
         if (!formData.woreda) newErrors.woreda = 'Woreda required';
 
+        if (formData.housePlotNumber && formData.housePlotNumber.length > 50) {
+            newErrors.housePlotNumber = 'Must be less than 50 characters';
+        }
+        if (formData.nearbyLandmark && formData.nearbyLandmark.length > 100) {
+            newErrors.nearbyLandmark = 'Must be less than 100 characters';
+        }
+
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
     };
@@ -70,8 +108,15 @@ const Registration = () => {
         const newErrors = {};
         
         if (formData.accountType === 'business') {
-            if (!formData.organizationName) newErrors.organizationName = 'Organization name required';
-            if (!formData.organizationType) newErrors.organizationType = 'Organization type required';
+            if (!formData.organizationName) {
+                newErrors.organizationName = 'Organization name required';
+            } else if (formData.organizationName.length < 2 || formData.organizationName.length > 100) {
+                newErrors.organizationName = 'Must be between 2 and 100 characters';
+            }
+
+            if (!formData.organizationType) {
+                newErrors.organizationType = 'Organization type required';
+            }
         }
 
         setErrors(newErrors);
@@ -476,6 +521,7 @@ const Registration = () => {
                                             onChange={(e) => setFormData({ ...formData, housePlotNumber: e.target.value })}
                                             className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         />
+                                        {errors.housePlotNumber && <p className="text-red-500 text-xs mt-1">{errors.housePlotNumber}</p>}
                                     </div>
 
                                     {/* Nearby Landmark */}
@@ -490,7 +536,10 @@ const Registration = () => {
                                             onChange={(e) => setFormData({ ...formData, nearbyLandmark: e.target.value })}
                                             className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         />
-                                        <p className="text-xs text-gray-500 mt-1">Helps us locate you easily</p>
+                                        <div className="flex justify-between mt-1">
+                                            <p className="text-xs text-gray-500">Helps us locate you easily</p>
+                                        </div>
+                                        {errors.nearbyLandmark && <p className="text-red-500 text-xs mt-1">{errors.nearbyLandmark}</p>}
                                     </div>
 
                                     <div className="flex gap-4">
