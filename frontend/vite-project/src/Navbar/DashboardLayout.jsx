@@ -33,18 +33,32 @@ const DashboardLayout = () => {
     // Provide a context or simplified way to trigger these from sub-pages if if needed
     // For now, let's keep it simple.
 
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen bg-gray-50 flex flex-col">
+            {/* Mobile Topbar */}
+            <header className="md:hidden flex items-center justify-between p-4 bg-white border-b shadow-sm sticky top-0 z-30">
+                <button 
+                    onClick={() => setMobileMenuOpen(true)} 
+                    className="p-2 rounded-lg text-gray-700 hover:bg-gray-100 cursor-pointer"
+                >
+                    <Menu size={24} />
+                </button>
+                <span className="text-xl font-bold text-[#00B7B5] tracking-tight">PowerLink</span>
+                <div className="w-10" />
+            </header>
 
-
-            <div className="flex">
+            <div className="flex flex-1">
                 <Sidebar
                     setShowOutageForm={setShowOutageForm}
                     setShowMap={setShowMap}
                     showOutageForm={showOutageForm}
                     showMap={showMap}
+                    mobileOpen={mobileMenuOpen}
+                    setMobileOpen={setMobileMenuOpen}
                 />
-                <main className="flex-1 p-6">
+                <main className="flex-1 p-4 md:p-6 overflow-x-hidden">
                     {/* Pass the state to the Outlet if we are on the dashboard */}
                     <Outlet context={{ showOutageForm, setShowOutageForm, showMap, setShowMap }} />
                 </main>

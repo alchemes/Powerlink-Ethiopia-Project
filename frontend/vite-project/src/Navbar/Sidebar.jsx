@@ -13,10 +13,11 @@ import {
     UserPlus,
     MessageSquare,
     Settings,
-    LogOut
+    LogOut,
+    X
 } from 'lucide-react';
 
-const Sidebar = ({ setShowOutageForm, setShowMap, showOutageForm, showMap }) => {
+const Sidebar = ({ setShowOutageForm, setShowMap, showOutageForm, showMap, mobileOpen, setMobileOpen }) => {
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -61,40 +62,69 @@ const Sidebar = ({ setShowOutageForm, setShowMap, showOutageForm, showMap }) => 
     const firstLetter = displayName.charAt(0).toUpperCase();
 
     return (
-        <aside className="hidden md:flex flex-col w-64 bg-white h-screen shadow-md p-4 sticky top-0 overflow-y-auto">
-            <div className="mb-8 p-4 bg-blue-50 rounded-lg flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xl shadow-md">
-                    {firstLetter}
-                </div>
-                <div>
-                    <div className="font-bold text-blue-700">
-                        Welcome, {displayName}!
-                    </div>
-                    <div className="text-xs text-gray-600">
-                        {isAdmin ? 'System Admin' : 'Valued Customer'}
-                    </div>
-                </div>
-            </div>
+        <>
+            {/* Mobile Backdrop */}
+            {mobileOpen && (
+                <div 
+                    className="fixed inset-0 bg-black/50 z-40 md:hidden transition-opacity" 
+                    onClick={() => setMobileOpen(false)}
+                />
+            )}
 
-            <nav className="space-y-3 flex-1 flex flex-col">
-                {menuItems.map((item, idx) => {
-                    const isActive = item.isActive !== undefined ? item.isActive : location.pathname === item.path;
-                    return (
-                        <button
-                            key={idx}
-                            onClick={item.onClick ? item.onClick : () => navigate(item.path)}
-                            className={`w-full flex items-center space-x-3 p-3 rounded-lg text-left cursor-pointer transition-colors duration-200 ${item.className ? item.className : `hover:bg-blue-50 ${isActive ? 'bg-blue-50 text-blue-700' : 'text-gray-700'}`
-                                }`}
+            <aside 
+                className={`
+                    fixed inset-y-0 left-0 z-50 w-64 bg-white h-screen shadow-md p-4 overflow-y-auto transition-transform duration-300 md:translate-x-0 md:static md:flex flex-col sticky top-0
+                    ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+                `}
+            >
+                <div className="mb-8 p-4 bg-blue-50 rounded-lg flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xl shadow-md">
+                            {firstLetter}
+                        </div>
+                        <div>
+                            <div className="font-bold text-blue-700">
+                                Welcome, {displayName}!
+                            </div>
+                            <div className="text-xs text-gray-600">
+                                {isAdmin ? 'System Admin' : 'Valued Customer'}
+                            </div>
+                        </div>
+                    </div>
+                    {setMobileOpen && (
+                        <button 
+                            onClick={() => setMobileOpen(false)}
+                            className="md:hidden text-gray-500 hover:text-gray-800 p-1"
                         >
-                            <span className={`${isActive ? 'text-blue-700' : item.className ? '' : 'text-gray-400'}`}>
-                                {item.icon}
-                            </span>
-                            <span className="font-medium">{item.label}</span>
+                            <X size={20} />
                         </button>
-                    );
-                })}
-            </nav>
-        </aside>
+                    )}
+                </div>
+
+                <nav className="space-y-3 flex-1 flex flex-col">
+                    {menuItems.map((item, idx) => {
+                        const isActive = item.isActive !== undefined ? item.isActive : location.pathname === item.path;
+                        return (
+                            <button
+                                key={idx}
+                                onClick={() => {
+                                    if (item.onClick) item.onClick();
+                                    else navigate(item.path);
+                                    if (setMobileOpen) setMobileOpen(false);
+                                }}
+                                className={`w-full flex items-center space-x-3 p-3 rounded-lg text-left cursor-pointer transition-colors duration-200 ${item.className ? item.className : `hover:bg-blue-50 ${isActive ? 'bg-blue-50 text-blue-700' : 'text-gray-700'}`
+                                    }`}
+                            >
+                                <span className={`${isActive ? 'text-blue-700' : item.className ? '' : 'text-gray-400'}`}>
+                                    {item.icon}
+                                </span>
+                                <span className="font-medium">{item.label}</span>
+                            </button>
+                        );
+                    })}
+                </nav>
+            </aside>
+        </>
     );
 };
 

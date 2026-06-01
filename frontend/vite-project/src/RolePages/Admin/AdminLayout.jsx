@@ -12,6 +12,7 @@ import { useLang, LangToggleButton } from '../../context/LanguageContext';
 const AdminLayout = () => {
     const { t, lang, toggleLang } = useLang();
     const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [showPhotoUpload, setShowPhotoUpload] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const getInitialDark = () => {
@@ -134,15 +135,32 @@ const AdminLayout = () => {
 
     return (
         <div className={`flex h-screen ${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-50 text-gray-900'} overflow-hidden`}>
+            {/* Mobile Backdrop */}
+            {mobileSidebarOpen && (
+                <div 
+                    className="fixed inset-0 bg-black/50 z-40 md:hidden transition-opacity" 
+                    onClick={() => setMobileSidebarOpen(false)}
+                />
+            )}
+
             {/* Sidebar */}
-            <div className={`${sidebarOpen ? 'w-64' : 'w-20'} ${darkMode ? 'bg-[#1f2a40]' : 'bg-white'} transition-all duration-300 flex flex-col ${darkMode ? 'border-r border-gray-700' : 'border-r border-gray-200 shadow-lg'}`}>
+            <div className={`
+                fixed inset-y-0 left-0 z-50 transform ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+                md:relative md:translate-x-0
+                w-64 md:${sidebarOpen ? 'w-64' : 'w-20'} 
+                ${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-lg'} 
+                transition-all duration-300 flex flex-col border-r h-full
+            `}>
                 {/* Sidebar Header */}
                 <div className={`p-6 flex items-center justify-between ${darkMode ? 'border-b border-gray-700' : 'border-b border-gray-200'}`}>
-                    <h1 className={`text-xl font-bold ${!sidebarOpen && 'hidden'}`}>
+                    <h1 className={`text-xl font-bold ${!sidebarOpen ? 'md:hidden' : ''}`}>
                         {userRole === 'customer' ? t.customer : userRole === 'supervisor' ? t.supervisor : t.admin}
                     </h1>
-                    <button onClick={() => setSidebarOpen(!sidebarOpen)} className={`${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`}>
+                    <button onClick={() => setSidebarOpen(!sidebarOpen)} className={`hidden md:block ${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`}>
                         <Menu size={20} />
+                    </button>
+                    <button onClick={() => setMobileSidebarOpen(false)} className={`md:hidden ${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`}>
+                        <X size={20} />
                     </button>
                 </div>
 
@@ -227,6 +245,7 @@ const AdminLayout = () => {
                             <Link
                                 key={idx}
                                 to={item.path}
+                                onClick={() => setMobileSidebarOpen(false)}
                                 className={`flex items-center gap-3 px-6 py-3 transition ${
                                     isActive(item.path) 
                                         ? darkMode 
@@ -246,16 +265,25 @@ const AdminLayout = () => {
             </div>
 
             {/* Main Content */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
                 {/* Top Bar */}
                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-sm'} p-4 flex justify-between items-center border-b sticky top-0 z-10`}>
                     <div className="flex items-center gap-3">
+                        {/* Mobile Menu Toggle */}
+                        <button 
+                            className={`md:hidden p-2 rounded-lg transition ${darkMode ? 'text-gray-400 hover:bg-[#141b2d]' : 'text-gray-600 hover:bg-gray-100'}`}
+                            onClick={() => setMobileSidebarOpen(true)}
+                        >
+                            <Menu size={24} />
+                        </button>
                         {/* Language Toggle - top left */}
-                        <LangToggleButton darkMode={darkMode} />
+                        <div className="hidden md:block">
+                            <LangToggleButton darkMode={darkMode} />
+                        </div>
                         <input 
                             type="text" 
                             placeholder={t.search} 
-                            className={`${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-48 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                            className={`hidden md:block ${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-48 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
                         />
                     </div>
                     <div className="flex items-center gap-4">

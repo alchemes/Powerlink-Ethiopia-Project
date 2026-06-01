@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import TechnicianSidebar from '../../Navbar/TechnicianSidebar';
-import { Bell, Settings, Sun, Moon, User, LogOut, Globe } from 'lucide-react';
+import { Bell, Settings, Sun, Moon, User, LogOut, Globe, Menu } from 'lucide-react';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useLang, LangToggleButton } from '../../context/LanguageContext';
 
 const TechLayout = () => {
     const [showSettings, setShowSettings] = useState(false);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const { t, lang, toggleLang } = useLang();
     const getInitialDark = () => {
         try {
@@ -57,17 +58,28 @@ const TechLayout = () => {
 
     return (
         <div className={`flex h-screen ${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-50 text-gray-900'} overflow-hidden`}>
-            <TechnicianSidebar />
+            <TechnicianSidebar mobileOpen={mobileMenuOpen} setMobileOpen={setMobileMenuOpen} />
 
             <div className="flex-1 overflow-y-auto">
                 <div className={`${darkMode ? 'bg-[#1f2a40] border-gray-700' : 'bg-white border-gray-200 shadow-sm'} p-4 flex justify-between items-center border-b sticky top-0 z-10`}>
                     <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => setMobileMenuOpen(true)}
+                            className={`md:hidden p-2 rounded-lg ${darkMode ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'} transition cursor-pointer`}
+                        >
+                            <Menu size={24} />
+                        </button>
+                        
+                        <span className="md:hidden text-lg font-bold text-[#00B7B5] tracking-tight mr-auto pl-1">PowerLink</span>
+
                         {/* Language Toggle - top left */}
-                        <LangToggleButton darkMode={darkMode} />
+                        <div className="hidden md:block">
+                            <LangToggleButton darkMode={darkMode} />
+                        </div>
                         <input
                             type="text"
                             placeholder={t.search}
-                            className={`${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-48 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
+                            className={`hidden md:block ${darkMode ? 'bg-[#141b2d] text-white' : 'bg-gray-100 text-gray-900'} px-4 py-2 rounded-lg w-48 focus:outline-none focus:ring-2 ${darkMode ? 'focus:ring-cyan-400' : 'focus:ring-blue-500'}`}
                         />
                     </div>
                     <div className="flex items-center gap-4">

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { AlertTriangle, Globe, ChevronDown, Bell, Info, Calendar, Minimize2, Maximize2, Wrench, Moon, Sun } from 'lucide-react';
+import { AlertTriangle, Globe, ChevronDown, Bell, Info, Calendar, Minimize2, Maximize2, Wrench, Moon, Sun, Menu, X } from 'lucide-react';
 import About from './About';
 import Services from './Services';
 import Contact from './Contact';
@@ -24,6 +24,7 @@ const Home = () => {
     const galleryImages = [teamImage, backImage, personImage, halfImage, lightedCityImage];
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [isAnnouncementsCollapsed, setIsAnnouncementsCollapsed] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     // Use the custom hook to fetch announcements
     const { announcements, loading, error, refetch } = useAnnouncements();
@@ -108,14 +109,14 @@ const Home = () => {
                         setActiveNav('home');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="flex items-center space-x-3 w-1/4 cursor-pointer hover:opacity-80 transition-opacity"
+                    className="flex items-center space-x-3 w-1/2 md:w-1/4 cursor-pointer hover:opacity-80 transition-opacity"
                 >
                     <img src={logo1} alt="PowerLink Logo" className="h-12 w-auto object-contain" />
                     <span className="text-2xl font-bold text-[#00B7B5] tracking-tight">PowerLink</span>
                 </Link>
 
-                {/* Navigation Links - Centered */}
-                <div className="flex-1 flex justify-center space-x-8 font-medium">
+                {/* Navigation Links - Centered (Desktop only) */}
+                <div className="hidden md:flex flex-1 justify-center space-x-8 font-medium">
                     {navLinks.map((link) => (
                         link.isLink ? (
                             <Link
@@ -150,8 +151,8 @@ const Home = () => {
                     ))}
                 </div>
 
-                {/* Auth & Language Buttons - Right Side */}
-                <div className="flex items-center space-x-4 w-1/4 justify-end">
+                {/* Auth & Language Buttons - Right Side (Desktop only) */}
+                <div className="hidden md:flex items-center space-x-4 w-1/4 justify-end">
                     {/* Theme Toggle */}
                     <button
                         onClick={() => setIsDarkMode(!isDarkMode)}
@@ -196,7 +197,87 @@ const Home = () => {
                         {translations[language].register}
                     </Link>
                 </div>
+
+                {/* Mobile Navigation controls */}
+                <div className="flex md:hidden items-center space-x-3 flex-1 justify-end">
+                    {/* Theme Toggle */}
+                    <button
+                        onClick={() => setIsDarkMode(!isDarkMode)}
+                        className={`p-2 rounded-lg transition-colors ${isDarkMode ? 'bg-gray-700 text-yellow-400 hover:bg-gray-650' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                    >
+                        {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+                    </button>
+
+                    {/* Language Toggle (direct flip on mobile) */}
+                    <button
+                        onClick={() => setLanguage(language === 'en' ? 'am' : 'en')}
+                        className={`px-2.5 py-1.5 flex items-center space-x-1 border rounded-lg text-xs font-semibold ${isDarkMode ? 'text-gray-200 border-gray-400' : 'text-[#0802A3] border-gray-300'}`}
+                    >
+                        <Globe size={14} />
+                        <span>{language === 'en' ? 'EN' : 'አማ'}</span>
+                    </button>
+
+                    {/* Hamburger Button */}
+                    <button
+                        onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                        className={`p-2 rounded-lg ${isDarkMode ? 'text-white' : 'text-[#0802A3]'}`}
+                    >
+                        {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                    </button>
+                </div>
             </nav>
+
+            {/* Mobile Menu Dropdown */}
+            {isMobileMenuOpen && (
+                <div className={`md:hidden p-4 border-b flex flex-col space-y-3 z-50 sticky top-[68px] ${isDarkMode ? 'bg-[#0802A3]/95 text-white border-white/10' : 'bg-white/95 text-gray-800 border-gray-200'} backdrop-blur-md shadow-lg`}>
+                    {navLinks.map((link) => (
+                        link.isLink ? (
+                            <Link
+                                key={link.id}
+                                to={link.href}
+                                onClick={() => {
+                                    setActiveNav(link.id);
+                                    setIsMobileMenuOpen(false);
+                                    if (link.id === 'home') {
+                                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                                    }
+                                }}
+                                className={`pb-1 font-semibold text-sm transition-colors ${activeNav === link.id ? 'text-[#00B7B5]' : 'opacity-80'}`}
+                            >
+                                {link.label}
+                            </Link>
+                        ) : (
+                            <a
+                                key={link.id}
+                                href={link.href}
+                                onClick={() => {
+                                    setActiveNav(link.id);
+                                    setIsMobileMenuOpen(false);
+                                }}
+                                className={`pb-1 font-semibold text-sm transition-colors ${activeNav === link.id ? 'text-[#00B7B5]' : 'opacity-80'}`}
+                            >
+                                {link.label}
+                            </a>
+                        )
+                    ))}
+                    <div className="border-t border-gray-200/20 pt-3 flex flex-col space-y-2">
+                        <Link
+                            to="/login"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className={`text-center py-2.5 font-semibold border rounded-lg text-sm transition ${isDarkMode ? 'text-white border-white/20 hover:bg-white/10' : 'text-[#0802A3] border-[#0802A3] hover:bg-blue-50'}`}
+                        >
+                            {translations[language].login}
+                        </Link>
+                        <Link
+                            to="/register"
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className={`text-center py-2.5 rounded-lg font-semibold shadow-md text-sm transition ${isDarkMode ? 'bg-white text-[#0802A3] hover:bg-gray-100' : 'bg-[#0802A3] text-white hover:bg-[#06018a]'}`}
+                        >
+                            {translations[language].register}
+                        </Link>
+                    </div>
+                </div>
+            )}
             {/* Hero Section */}
             <main className="relative min-h-screen flex overflow-hidden">
                 {/* Fullscreen Background Image Slideshow */}
