@@ -5,60 +5,98 @@ import connections from '../assets/connections.jpg';
 import relocation from '../assets/relocation.jpg';
 import urgent from '../assets/urgent.jpg';
 
-
-
-
-const Services = ({ isDarkMode = false }) => {
+const Services = ({ isDarkMode = false, language = 'en' }) => {
     const [selectedService, setSelectedService] = useState(null);
+
+    const translations = {
+        en: {
+            title: 'Our Services',
+            subtitle: 'Comprehensive digital solutions for all your electricity service needs',
+            outageReporting: 'Outage Reporting',
+            outageDesc: 'Report power outages instantly',
+            newConnection: 'New Connection',
+            connectionDesc: 'Request new electricity connection',
+            relocation: 'Relocation',
+            relocationDesc: 'Transfer service to new address',
+            nameChange: 'Name Change',
+            nameChangeDesc: 'Update account ownership',
+            tariffChange: 'Tariff Change',
+            tariffDesc: 'Modify billing plan',
+            urgentServices: 'Urgent Services',
+            urgentDesc: 'Priority for hospitals/businesses',
+            requestService: 'Request This Service',
+            selected: 'Selected:'
+        },
+        am: {
+            title: 'ሞያዊ አገልግሎቶች',
+            subtitle: 'ለሁሉም የኤሌክትሪክ አገልግሎት ፍላጎቶች ሁሉን አቀፍ ዲጂታል መፍትሄዎች',
+            outageReporting: 'መቆራረጥ ሪፖርት',
+            outageDesc: 'የኤሌክትሪክ መቆራረጥ ወዲያውኑ ሪፖርት ያድርጉ',
+            newConnection: 'አዲስ ግንኙነት',
+            connectionDesc: 'አዲስ የኤሌክትሪክ ግንኙነት ይጠይቁ',
+            relocation: 'ሥፍራ ለውጥ',
+            relocationDesc: 'አገልግሎት ወደ አዲስ አድራሻ ያስተላልፉ',
+            nameChange: 'ስም ለውጥ',
+            nameChangeDesc: 'የሂሳብ ባለቤትነት ያዘምኑ',
+            tariffChange: 'ታሪፍ ለውጥ',
+            tariffDesc: 'የክፍያ योजना ያስተካክሉ',
+            urgentServices: 'ድንገተኛ አገልግሎቶች',
+            urgentDesc: 'ለሆስፒታሎች/ንግዶች ቅድሚያ',
+            requestService: 'ይህን አገልግሎት ይጠይቁ',
+            selected: 'ተመረጠ:'
+        }
+    };
+
+    const t = translations[language] || translations.en;
 
     const services = [
         {
             icon: <Zap />,
-            title: 'Outage Reporting',
-            desc: 'Report power outages instantly',
+            title: t.outageReporting,
+            desc: t.outageDesc,
             features: ['Real-time tracking', 'GIS location', 'Priority handling'],
             time: 'Immediate',
-            image: bulboff, // Power outage image
+            image: bulboff,
         },
         {
             icon: <Home />,
-            title: 'New Connection',
-            desc: 'Request new electricity connection',
+            title: t.newConnection,
+            desc: t.connectionDesc,
             features: ['Online application', 'Document upload', 'Progress tracking'],
             time: '7-14 days',
-            image: connections, // Electrical connection
+            image: connections,
         },
         {
             icon: <Wrench />,
-            title: 'Relocation',
-            desc: 'Transfer service to new address',
+            title: t.relocation,
+            desc: t.relocationDesc,
             features: ['Address change', 'Meter transfer', 'No downtime'],
             time: '2-5 days',
-            image: relocation, // Moving/relocation
+            image: relocation,
         },
         {
             icon: <FileText />,
-            title: 'Name Change',
-            desc: 'Update account ownership',
+            title: t.nameChange,
+            desc: t.nameChangeDesc,
             features: ['Legal transfer', 'Document verification', 'Digital signing'],
             time: '4-6 days',
-            image: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?w=400&h=300&fit=crop', // Documents/legal
+            image: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?w=400&h=300&fit=crop',
         },
         {
             icon: <DollarSign />,
-            title: 'Tariff Change',
-            desc: 'Modify billing plan',
+            title: t.tariffChange,
+            desc: t.tariffDesc,
             features: ['Plan comparison', 'Cost calculator', 'Instant update'],
             time: '24 hours',
-            image: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=400&h=300&fit=crop', // Billing/money
+            image: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=400&h=300&fit=crop',
         },
         {
             icon: <AlertTriangle />,
-            title: 'Urgent Services',
-            desc: 'Priority for hospitals/businesses',
+            title: t.urgentServices,
+            desc: t.urgentDesc,
             features: ['24/7 support', 'Dedicated team', 'Fast response'],
             time: '< 2 hours',
-            image: urgent, // Emergency/urgent
+            image: urgent,
         }
     ];
 
@@ -67,9 +105,9 @@ const Services = ({ isDarkMode = false }) => {
             <div className="max-w-6xl mx-auto">
                 {/* Header */}
                 <div className="text-center mb-16">
-                    <h1 className={`text-5xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>Our Services</h1>
+                    <h1 className={`text-5xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>{t.title}</h1>
                     <p className={`text-xl max-w-3xl mx-auto ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-                        Comprehensive digital solutions for all your electricity service needs
+                        {t.subtitle}
                     </p>
                 </div>
 
@@ -131,13 +169,13 @@ const Services = ({ isDarkMode = false }) => {
                 {selectedService !== null && (
                     <div className={`mt-12 p-6 rounded-2xl shadow-lg border ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-blue-200'}`}>
                         <h3 className={`text-2xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>
-                            Selected: {services[selectedService].title}
+                            {t.selected} {services[selectedService].title}
                         </h3>
                         <button
                             onClick={() => window.location.href = '/login'}
                             className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold"
                         >
-                            Request This Service
+                            {t.requestService}
                         </button>
                     </div>
                 )}

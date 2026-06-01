@@ -466,13 +466,13 @@ const Home = () => {
             </main>
 
             {/* About Section */}
-            <About isDarkMode={isDarkMode} />
+            <About isDarkMode={isDarkMode} language={language} />
 
             {/* Services Section */}
-            <Services isDarkMode={isDarkMode} />
+            <Services isDarkMode={isDarkMode} language={language} />
 
             {/* Contact Section */}
-            <Contact isDarkMode={isDarkMode} />
+            <Contact isDarkMode={isDarkMode} language={language} />
 
             {/* Footer */}
             <footer className={`${isDarkMode ? 'bg-black' : 'bg-gray-900'} text-white py-12 px-6 text-center`}>
