@@ -16,6 +16,11 @@ const PaymentCallback = () => {
       if (q.get(k)) { tx_ref = q.get(k); break; }
     }
 
+    // If no tx_ref in URL, try to get from sessionStorage (in case Chapa didn't redirect)
+    if (!tx_ref) {
+      tx_ref = sessionStorage.getItem('chapa_tx_ref');
+    }
+
     if (!tx_ref) {
       // Some providers return data in hash or different key; show instruction
       setStatus('error');
@@ -38,6 +43,11 @@ const PaymentCallback = () => {
         if (data.verified || (data.payment && data.payment.status === 'confirmed')) {
           setStatus('success');
           setMessage('Payment confirmed. Thank you!');
+          // Clear stored tx_ref
+          sessionStorage.removeItem('chapa_tx_ref');
+          sessionStorage.removeItem('chapa_payment_id');
+          // Auto-redirect after 2 seconds
+          setTimeout(() => navigate('/tickets'), 2000);
         } else {
           setStatus('failed');
           setMessage('Payment not successful. Please contact support.');
@@ -48,7 +58,7 @@ const PaymentCallback = () => {
         setMessage('Failed to verify payment. Try again later.');
       }
     })();
-  }, [location.search]);
+  }, [location.search, navigate]);
 
   return (
     <div className="max-w-3xl mx-auto p-6 bg-white rounded shadow text-center">
