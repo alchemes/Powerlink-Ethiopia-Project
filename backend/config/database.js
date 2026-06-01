@@ -6,13 +6,15 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 // Determine if we're using Supabase pooler or direct connection
-const isSupabasePooler = process.env.DB_HOST && process.env.DB_HOST.includes('pooler.supabase.com');
-const isSupabaseDirect = process.env.DB_HOST && process.env.DB_HOST.includes('supabase.co') && !isSupabasePooler;
+const dbHost = process.env.DB_HOST || '';
+const dbUrl = process.env.DATABASE_URL || '';
+const isSupabasePooler = dbHost.includes('pooler.supabase.com') || dbUrl.includes('pooler.supabase.com');
+const isSupabaseDirect = (dbHost.includes('supabase.co') || dbUrl.includes('supabase.co')) && !isSupabasePooler;
 
 // Connection configuration
 const connectionConfig = process.env.DATABASE_URL ? {
   connectionString: process.env.DATABASE_URL,
-  ssl: isSupabaseDirect ? { rejectUnauthorized: false } : false
+  ssl: (isSupabaseDirect || isSupabasePooler || dbUrl.includes('supabase')) ? { rejectUnauthorized: false } : false
 } : {
   host: process.env.DB_HOST,
   port: process.env.DB_PORT,
