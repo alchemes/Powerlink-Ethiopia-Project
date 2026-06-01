@@ -88,6 +88,11 @@ const PaymentPage = () => {
 
       // Redirect user to Chapa checkout
       if (data.checkout_url) {
+        // Store tx_ref in sessionStorage so we can verify it later if needed
+        if (data.tx_ref) {
+          sessionStorage.setItem('chapa_tx_ref', data.tx_ref);
+          sessionStorage.setItem('chapa_payment_id', data.payment?.id);
+        }
         window.location.href = data.checkout_url;
         return;
       }
@@ -99,6 +104,15 @@ const PaymentPage = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleVerifyPayment = () => {
+    const tx_ref = sessionStorage.getItem('chapa_tx_ref');
+    if (!tx_ref) {
+      alert('No transaction reference found. Please complete payment first.');
+      return;
+    }
+    navigate(`/payments/chapa/callback?tx_ref=${encodeURIComponent(tx_ref)}`);
   };
 
   if (loading) return <div className="p-6">Loading...</div>;
@@ -122,8 +136,16 @@ const PaymentPage = () => {
           <div className="mt-1 p-2 border rounded bg-gray-50">Chapa</div>
         </div>
 
-        <div className="flex justify-end">
-          <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-600 text-white rounded">{submitting ? 'Redirecting...' : 'Pay with Chapa'}</button>
+        <div className="bg-blue-50 border border-blue-200 rounded p-4 mb-4">
+          <p className="text-sm text-blue-800">
+            <strong>Test Mode Instructions:</strong> After clicking "Pay with Chapa", you'll be redirected to the Chapa checkout. 
+            Complete the test payment, then look for a "Return to Merchant" button or use the "Verify Payment" button below.
+          </p>
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={handleVerifyPayment} className="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700">Verify Payment</button>
+          <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">{submitting ? 'Redirecting...' : 'Pay with Chapa'}</button>
         </div>
       </form>
     </div>
