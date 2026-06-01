@@ -5,31 +5,72 @@ import twentyFourSeven from '../assets/24sevenn.jpg';
 import award from '../assets/award.jpg';
 
 
-const AboutUs = ({ isDarkMode = false }) => {
+const AboutUs = ({ isDarkMode = false, language = 'en' }) => {
+    const translations = {
+        en: {
+            title: 'About PowerLink Ethiopia',
+            subtitle: 'Transforming electricity service delivery through digital innovation',
+            users: 'Users',
+            service: 'Service',
+            response: 'Response',
+            description: 'PowerLink is Ethiopia\'s premier digital platform for electricity service management, combining cutting-edge technology with customer-centric solutions.',
+            ourMission: 'Our Mission',
+            missionDesc: 'Reliable power service for all Ethiopians',
+            service24: '24/7 Service',
+            serviceDesc: 'Round-the-clock outage response',
+            excellence: 'Excellence',
+            excellenceDesc: 'Award-winning service quality',
+            security: 'Security',
+            securityDesc: 'Protected customer data',
+            ourTeam: 'Our Team',
+            teamDesc: '200+ dedicated professionals including engineers, technicians, and customer support specialists working together to keep Ethiopia powered.'
+        },
+        am: {
+            title: 'ስለ PowerLink ኢትዮጵያ',
+            subtitle: 'የኤሌክትሪክ አገልግሎት ስርጭትን በዲጂታል ፈጠራ ለውጥ ማድረግ',
+            users: 'ተጠቃሚዎች',
+            service: 'አገልግሎት',
+            response: 'ምላሽ',
+            description: 'PowerLink የኢትዮጵያ ዋነኛ ዲጂታል ፕላትፎርም ለኤሌክትሪክ አገልግሎት ማስተዳደር ሲሆን ዘመናዊ ቴክኖሎጂ ከደንበኛ-ማዕከላዊ መፍትሄዎች ጋር ያጣምራል።',
+            ourMission: 'ሚሳዮናችን',
+            missionDesc: 'ለሁሉም ኢትዮጵያውያን አስተማማኝ የኤሌክትሪክ አገልግሎት',
+            service24: '24/7 አገልግሎት',
+            serviceDesc: 'ሙሉ ጊዜ መቆራረጥ ምላሽ',
+            excellence: 'ምርጥነት',
+            excellenceDesc: 'ሙያዊ አገልግሎት ጥራት',
+            security: 'ደህንነት',
+            securityDesc: 'የደንበኛ ውሂብ ጥበቃ',
+            ourTeam: 'ቡድናችን',
+            teamDesc: '200+ ተወዳዳሪ ሙያተኞች ምህندሶች፣ ቴክኒሻኖች እና የደንበኛ ድጋፍ ስፔሻሊስቶች ኢትዮጵያን ብርሃን ለማቆየት አንድ ላይ ይሰራሉ።'
+        }
+    };
+
+    const t = translations[language] || translations.en;
+
     const features = [
         {
             icon: <Target />,
-            title: 'Our Mission',
-            desc: 'Reliable power service for all Ethiopians',
+            title: t.ourMission,
+            desc: t.missionDesc,
             image: mission
         },
         {
             icon: <Clock />,
-            title: '24/7 Service',
-            desc: 'Round-the-clock outage response',
+            title: t.service24,
+            desc: t.serviceDesc,
             image: twentyFourSeven
         },
         {
             icon: <Award />,
-            title: 'Excellence',
-            desc: 'Award-winning service quality',
-            image: award // Excellence/award image
+            title: t.excellence,
+            desc: t.excellenceDesc,
+            image: award
         },
         {
             icon: <Shield />,
-            title: 'Security',
-            desc: 'Protected customer data',
-            image: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=400&h=300&fit=crop' // Security/protection image
+            title: t.security,
+            desc: t.securityDesc,
+            image: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=400&h=300&fit=crop'
         },
     ];
 
@@ -38,9 +79,9 @@ const AboutUs = ({ isDarkMode = false }) => {
             <div className="max-w-6xl mx-auto">
                 {/* Header */}
                 <div className="text-center mb-16">
-                    <h2 className={`text-4xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>About PowerLink Ethiopia</h2>
+                    <h2 className={`text-4xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>{t.title}</h2>
                     <p className={`text-xl max-w-3xl mx-auto ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-                        Transforming electricity service delivery through digital innovation
+                        {t.subtitle}
                     </p>
                 </div>
 
@@ -54,15 +95,14 @@ const AboutUs = ({ isDarkMode = false }) => {
                                     <div key={idx}>
                                         <div className="text-3xl font-bold text-blue-700">{stat}</div>
                                         <div className="text-gray-600 text-sm mt-2">
-                                            {['Users', 'Service', 'Response'][idx]}
+                                            {[t.users, t.service, t.response][idx]}
                                         </div>
                                     </div>
                                 ))}
                             </div>
                         </div>
                         <p className={`leading-relaxed ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                            PowerLink is Ethiopia's premier digital platform for electricity service management,
-                            combining cutting-edge technology with customer-centric solutions.
+                            {t.description}
                         </p>
                     </div>
 
@@ -98,10 +138,9 @@ const AboutUs = ({ isDarkMode = false }) => {
                 {/* Team Section */}
                 <div className="mt-16 text-center">
                     <Users className="mx-auto text-blue-600 mb-4" size={40} />
-                    <h3 className={`text-2xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>Our Team</h3>
+                    <h3 className={`text-2xl font-bold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-800'}`}>{t.ourTeam}</h3>
                     <p className={`max-w-2xl mx-auto ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-                        200+ dedicated professionals including engineers, technicians, and customer
-                        support specialists working together to keep Ethiopia powered.
+                        {t.teamDesc}
                     </p>
                 </div>
             </div>
