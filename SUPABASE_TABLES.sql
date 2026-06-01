@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS announcement1 (
     content TEXT NOT NULL,
     type VARCHAR(50) DEFAULT 'info',
     date VARCHAR(100),
+    priority INTEGER DEFAULT 1,
+    is_active BOOLEAN DEFAULT true,
+    start_at TIMESTAMP WITHOUT TIME ZONE,
+    expires_at TIMESTAMP WITHOUT TIME ZONE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

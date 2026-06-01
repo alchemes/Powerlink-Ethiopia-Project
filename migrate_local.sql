@@ -39,7 +39,7 @@ CREATE SEQUENCE IF NOT EXISTS public.users_userid_seq;
 
 CREATE TABLE IF NOT EXISTS public.users (
     id              SERIAL,
-    "userID"        INTEGER DEFAULT nextval('public.users_userid_seq'),
+    "userID"        INTEGER DEFAULT nextval('public.users_userid_seq') UNIQUE,
     email           VARCHAR(255) UNIQUE NOT NULL,
     username        VARCHAR(100),
     password        VARCHAR(255),
@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS public.announcement1 (
     content    TEXT NOT NULL,
     type       VARCHAR(50) DEFAULT 'info',
     date       VARCHAR(100),
+    priority   INTEGER DEFAULT 1,
+    is_active  BOOLEAN DEFAULT true,
+    start_at   TIMESTAMP WITHOUT TIME ZONE,
+    expires_at TIMESTAMP WITHOUT TIME ZONE,
+    created_by INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -188,6 +193,18 @@ CREATE TABLE IF NOT EXISTS public.customer_profiles (
     created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_customer_profiles_userid ON public.customer_profiles("userID");
+
+-- ============================================================
+-- 6.5 BUSINESS PROFILES
+-- ============================================================
+CREATE TABLE IF NOT EXISTS public.business_profiles (
+    "profileID"         SERIAL PRIMARY KEY,
+    "userID"            INTEGER REFERENCES public.users("userID") ON DELETE SET NULL,
+    "organizationName"  VARCHAR(255),
+    "organizationType"  VARCHAR(100),
+    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_business_profiles_userid ON public.business_profiles("userID");
 
 -- ============================================================
 -- 7. TECHNICIAN PROFILES
