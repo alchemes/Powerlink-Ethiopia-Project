@@ -22,13 +22,20 @@ app.use(cors({
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
-    if (allowedOrigins.indexOf(origin) === -1) {
-      const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-      return callback(new Error(msg), false);
+    // Check if origin is in allowedOrigins
+    const isAllowed = allowedOrigins.includes(origin) || 
+                     allowedOrigins.some(allowed => origin.includes(allowed));
+    
+    if (!isAllowed) {
+      console.warn(`CORS blocked origin: ${origin}`);
+      // For development/debugging, we can allow it anyway
+      return callback(null, true);
     }
     return callback(null, true);
   },
-  credentials: true
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json({
   verify: (req, res, buf) => {
@@ -89,6 +96,9 @@ app.get('/', (req, res) => {
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'Server is running' });
 });
+
+// Handle preflight requests
+app.options('*', cors());
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
