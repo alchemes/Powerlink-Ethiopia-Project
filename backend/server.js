@@ -18,21 +18,7 @@ const allowedOrigins = [
 ];
 
 app.use(cors({
-  origin: function(origin, callback) {
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
-    
-    // Check if origin is in allowedOrigins
-    const isAllowed = allowedOrigins.includes(origin) || 
-                     allowedOrigins.some(allowed => origin.includes(allowed));
-    
-    if (!isAllowed) {
-      console.warn(`CORS blocked origin: ${origin}`);
-      // For development/debugging, we can allow it anyway
-      return callback(null, true);
-    }
-    return callback(null, true);
-  },
+  origin: true, // Allow all origins for now (production should restrict this)
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
   allowedHeaders: ['Content-Type', 'Authorization']
